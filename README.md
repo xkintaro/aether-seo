@@ -2,7 +2,7 @@
   <img src="https://img.shields.io/badge/Language-English-blue?style=flat-square&logo=google-translate&logoColor=white" alt="English">
 </a>
 <a href="README-TR.md">
-  <img src="https://img.shields.io/badge/Dil-Türkçe-red?style=flat-square&logo=google-translate&logoColor=white" alt="Türkçe">
+  <img src="https://img.shields.io/badge/Language-Türkçe-red?style=flat-square&logo=google-translate&logoColor=white" alt="Türkçe">
 </a>
 
   <br />
@@ -14,7 +14,7 @@
   <br />
 
   <p>
-    Smart and Comprehensive SEO Analysis Tool
+     A web tool that analyzes the technical SEO of any page.
   </p>
 
 ![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)
@@ -23,102 +23,101 @@
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)
 
   <p>
+    <a href="#about">About</a> •
     <a href="#features">Features</a> •
-    <a href="#technologies">Technologies</a> •
-    <a href="#installation">Installation</a> •
-    <a href="#license">License</a> •
-    <a href="#gallery">Gallery</a>
+    <a href="#tech">Tech</a> •
+    <a href="#setup">Setup</a> •
+    <a href="#gallery">Gallery</a> •
+    <a href="#license">License</a>
   </p>
 
   <br />
   <br />
 </div>
 
-## 📋 About
+## <a id="about"></a> 📋 About
 
-**Aether SEO** is a modern and powerful tool that instantly analyzes the performance, accessibility, and technical SEO status of web pages. Powered by Python, Flask, and BeautifulSoup, it examines your web page in milliseconds in the background while presenting you with the most detailed information about your SEO status through its modern interface.
+**Aether SEO** is a web application that audits the SEO, performance and accessibility of a web page. Enter a URL and the page is fetched, parsed and checked by a set of analyzers that run in parallel. Each step of the analysis is shown live on the screen while it runs.
 
-<img src="static/img/md/20260301040527976.jpg" width="100%" />
+When the analysis is done, a detailed report opens. It gives the page an overall score with separate scores for on-page SEO, technical SEO, performance and accessibility, and lists the critical issues first. Every analysis is run fresh, so no results are cached or reused.
 
-## <a id="features"></a>✨ Features
+## <a id="features"></a> ✨ Features
 
-### Comprehensive On-Page Analysis
-- **Meta Tags**: Title and Description tag lengths, missing elements, and targeting accuracy.
-- **Hierarchical Structure**: On-page heading structure (H1-H6), content heading accuracy, and title-H1 matching checks.
-- **Content Quality**: Instant detection of HTML-to-Text ratio and sufficient word count.
+- **Scoring and critical issues**: See an overall score, the scores of each category and the most important problems at the top of the report.
+- **Meta tags**: Check the length of the title and description, the canonical tag, the charset and the Open Graph and X card tags with a social preview.
+- **Heading structure and content**: Review the H1 to H6 hierarchy, the match between the title and H1, the word count and the text to HTML ratio.
+- **Performance**: Measure the response time and the size of the HTML, CSS and JS files, and find images that should be lazy loaded.
+- **Media audit**: Find images with missing or empty alt text, legacy image and video formats and a missing favicon.
+- **Accessibility**: Check ARIA attributes, roles and landmarks based on Lighthouse rules.
+- **Technical SEO**: Verify the SSL certificate and its remaining days, `robots.txt`, `sitemap.xml` and hreflang tags.
+- **Link health**: Find broken links, underscores in URLs and messy query parameters.
+- **Interactive report**: Sort, filter and copy the links, images and files in the report tables.
+- **Eco mode**: Run the analyzers one after another with fewer workers to reduce CPU usage.
 
-### Performance Analysis and Optimization
-- **Server and Connection Speed**: Examination of URL response times.
-- **Asset Metrics**: Dimensional analysis of JS, CSS, and HTML resources.
-- **Lazy-Load Detection**: Identification of assets requiring deferred loading (Off-viewport).
+## <a id="tech"></a> 🛠️ Tech
 
-### Detailed Media Audit
-- **Missing and Empty Tags**: Proper warning and differentiation of images with forgotten or empty alt tags.
-- **Modern Format Transitions**: Detection of next-generation image format usage (such as WebP, AVIF).
-- **Favicon Audit**: Identification of missing standard favicons.
- 
-### Technical SEO & Accessibility
-- **Security**: SSL certificate validity and days remaining calculation.
-- **A11y (Accessibility)**: Checking ARIA tag compatibilities, role hierarchies, and scannability metrics (based on Lighthouse standards).
-- **Bot Directives**: Detection of `sitemap.xml` and `robots.txt` configuration deficiencies.
+`Python` · `Flask` · `Requests` · `BeautifulSoup` · `lxml` · `Jinja` · `Tailwind CSS` · `JavaScript` · `Font Awesome`
 
-### Unique URL and Network Health
-- Finding broken links (404, 5xx), instant warnings for the use of underscores in URLs, and unclean parameterized link structures.
+## <a id="setup"></a> 🚀 Setup
 
-## <a id="technologies"></a>🛠️ Technologies
+### Requirements
 
-The project is built using modern technologies for fast and effective auditing:
+- **Python 3**
 
-- **Backend:** Python 3, Flask, BeautifulSoup4, Requests, lxml
-- **Frontend:** HTML5, Tailwind CSS, JavaScript, Jinja2
-- **Performance:** Advanced Parallel Data Workflows (Thread pool, always fresh analysis — no caching)
+### Step-by-Step Installation
 
-## <a id="installation"></a>🚀 Installation
+1. **Clone the repository**
 
-1. **Clone the Repository:**
    ```bash
    git clone https://github.com/xkintaro/aether-seo.git
    cd aether-seo
    ```
 
-2. **Install Dependencies:**
+2. **Install dependencies**
+
    ```bash
    pip install -r requirements.txt
    ```
 
-3. **Start the Application:**
+   On Windows you can run `install-requirements.bat` instead.
+
+3. **Start the application**
+
    ```bash
    python app.py
    ```
-4. Once the application is running, you can start using the project by visiting `http://127.0.0.1:7663` in your browser.
 
-### Configuration (environment variables)
+   On Windows you can run `run.bat` instead.
+
+Open the app at [http://127.0.0.1:7663](http://127.0.0.1:7663).
+
+### Configuration
+
+The application can be configured with the following environment variables.
 
 | Variable | Default | Description |
 |---|---|---|
-| `HOST` | `127.0.0.1` | Address the development server listens on. |
-| `PORT` | `7663` | Port of the development server. |
+| `HOST` | `127.0.0.1` | Address the server listens on. |
+| `PORT` | `7663` | Port of the server. |
 | `FLASK_DEBUG` | `false` | Enables the Werkzeug debugger. It allows running code from the browser, so never enable it on a server others can reach. |
-| `ALLOW_PRIVATE_TARGETS` | `true` | Allows analyzing a site on `localhost` / a private network (local development). Set to `false` when the app is exposed to other users. Requests triggered by the analyzed page (links, images, assets) to other internal addresses are always blocked. |
+| `ALLOW_PRIVATE_TARGETS` | `true` | Allows analyzing a site on `localhost` or a private network. Set it to `false` when the app is open to other users. Requests from the analyzed page to other internal addresses are always blocked. |
 | `ECO_MODE` | `false` | Runs the analyzers one after another with fewer workers to reduce CPU usage. |
 
-Only `http://` and `https://` URLs are accepted; URLs with credentials (`user@host`) are rejected.
+Only `http://` and `https://` URLs are accepted. URLs that contain credentials such as `user@host` are rejected.
 
-## 📄 License <a id="license"></a>
+## <a id="gallery"></a> 🖼️ Gallery
 
-This project is licensed under the MIT License. You can check the [LICENSE](LICENSE) file for details.
-
-## 🖼️ Gallery <a id="gallery"></a>
+<img src="static/img/md/20260301040527976.jpg" width="100%" />
 
 <img src="static/img/md/20260301040528101.jpg" width="100%" />
 
-#
-
 <img src="static/img/md/20260301040527718.jpg" width="100%" />
 
-#
-
 <img src="static/img/md/20260301040527847.jpg" width="100%" />
+
+## <a id="license"></a> 📄 License
+
+This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
 
 #
 

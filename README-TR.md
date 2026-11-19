@@ -2,7 +2,7 @@
   <img src="https://img.shields.io/badge/Language-English-blue?style=flat-square&logo=google-translate&logoColor=white" alt="English">
 </a>
 <a href="README-TR.md">
-  <img src="https://img.shields.io/badge/Dil-Türkçe-red?style=flat-square&logo=google-translate&logoColor=white" alt="Türkçe">
+  <img src="https://img.shields.io/badge/Language-Türkçe-red?style=flat-square&logo=google-translate&logoColor=white" alt="Türkçe">
 </a>
 
   <br />
@@ -14,7 +14,7 @@
   <br />
 
   <p>
-    Akıllı ve Kapsamlı SEO Analiz Aracı
+     Herhangi bir sayfanın teknik SEO durumunu analiz eden bir web aracı.
   </p>
 
 ![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)
@@ -23,102 +23,101 @@
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)
 
   <p>
+    <a href="#about">Hakkında</a> •
     <a href="#features">Özellikler</a> •
-    <a href="#technologies">Teknolojiler</a> •
-    <a href="#installation">Kurulum</a> •
-    <a href="#license">Lisans</a> •
-    <a href="#gallery">Galeri</a>
+    <a href="#tech">Teknolojiler</a> •
+    <a href="#setup">Kurulum</a> •
+    <a href="#gallery">Galeri</a> •
+    <a href="#license">Lisans</a>
   </p>
 
   <br />
   <br />
 </div>
 
-## 📋 Hakkında
+## <a id="about"></a> 📋 Hakkında
 
-**Aether SEO**, web sayfalarının performansını, erişilebilirliğini ve teknik SEO durumunu anında analiz eden modern ve güçlü bir araçtır. Python, Flask ve BeautifulSoup ile güçlendirilmiş olup, arka planda web sayfanızı milisaniyeler içinde incelerken, modern arayüzü aracılığıyla size SEO durumunuz hakkında en detaylı bilgileri sunar.
+**Aether SEO**, bir web sayfasının SEO, performans ve erişilebilirlik durumunu denetleyen bir web uygulamasıdır. Bir adres girdiğinizde sayfa indirilir, ayrıştırılır ve paralel çalışan bir dizi analizci tarafından incelenir. Analizin her adımı, çalışırken ekranda canlı olarak gösterilir.
 
-<img src="static/img/md/20260301040527976.jpg" width="100%" />
+Analiz tamamlandığında ayrıntılı bir rapor açılır. Rapor, sayfaya genel bir puanın yanında sayfa içi SEO, teknik SEO, performans ve erişilebilirlik için ayrı puanlar verir ve kritik sorunları en başta listeler. Her analiz baştan çalıştırılır, yani hiçbir sonuç önbelleğe alınmaz ya da yeniden kullanılmaz.
 
-## <a id="features"></a>✨ Özellikler
+## <a id="features"></a> ✨ Özellikler
 
-### Kapsamlı Sayfa İçi (On-Page) Analiz
-- **Meta Etiketleri**: Title ve Description etiket uzunlukları, eksik öğeler ve hedefleme doğruluğu.
-- **Hiyerarşik Yapı**: Sayfa içi başlık yapısı (H1-H6), içerik başlığı doğruluğu ve title-H1 eşleşme kontrolleri.
-- **İçerik Kalitesi**: HTML-Metin oranının ve yeterli kelime sayısının anlık tespiti.
+- **Puanlama ve kritik sorunlar**: Genel puanı, her kategorinin puanını ve en önemli sorunları raporun en üstünde görün.
+- **Meta etiketleri**: Başlık ve açıklama uzunluklarını, canonical etiketini, karakter kümesini ve Open Graph ile X kart etiketlerini sosyal önizlemeyle birlikte kontrol edin.
+- **Başlık yapısı ve içerik**: H1'den H6'ya başlık hiyerarşisini, başlık ile H1 uyumunu, kelime sayısını ve metin ile HTML oranını inceleyin.
+- **Performans**: Yanıt süresini ve HTML, CSS ile JS dosyalarının boyutunu ölçün, gecikmeli yüklenmesi gereken görselleri bulun.
+- **Medya denetimi**: Alt metni eksik ya da boş görselleri, eski görsel ve video biçimlerini ve eksik favicon'u bulun.
+- **Erişilebilirlik**: ARIA özniteliklerini, rolleri ve yer işaretlerini Lighthouse kurallarına göre kontrol edin.
+- **Teknik SEO**: SSL sertifikasını ve kalan gün sayısını, `robots.txt`, `sitemap.xml` dosyalarını ve hreflang etiketlerini doğrulayın.
+- **Bağlantı sağlığı**: Kırık bağlantıları, adreslerdeki alt çizgileri ve dağınık sorgu parametrelerini bulun.
+- **Etkileşimli rapor**: Rapordaki bağlantı, görsel ve dosya tablolarını sıralayın, filtreleyin ve kopyalayın.
+- **Eko mod**: CPU kullanımını azaltmak için analizcileri sırayla ve daha az iş parçacığıyla çalıştırın.
 
-### Performans Analizi ve Optimizasyon
-- **Sunucu ve Bağlantı Hızı**: URL yanıt sürelerinin incelenmesi.
-- **Asset Metrikleri**: JS, CSS ve HTML kaynaklarının boyutsal analizi.
-- **Lazy-Load Tespiti**: Gecikmeli yükleme gerektiren (ekran dışı - Off-viewport) asset'lerin tespiti.
+## <a id="tech"></a> 🛠️ Teknolojiler
 
-### Detaylı Medya Denetimi
-- **Eksik ve Boş Etiketler**: Unutulmuş veya boş bırakılmış alt etiketine sahip görsellerin doğru şekilde uyarılması ve ayırt edilmesi.
-- **Modern Format Geçişleri**: Yeni nesil görsel formatı kullanımının (WebP, AVIF gibi) tespiti.
-- **Favicon Denetimi**: Eksik standart favicon'ların tespiti.
- 
-### Teknik SEO ve Erişilebilirlik
-- **Güvenlik**: SSL sertifikası geçerliliği ve kalan gün sayısı hesaplaması.
-- **A11y (Erişilebilirlik)**: ARIA etiketi uyumlulukları, rol hiyerarşileri ve taranabilirlik metriklerinin kontrolü (Lighthouse standartlarına göre).
-- **Bot Yönergeleri**: `sitemap.xml` ve `robots.txt` yapılandırma eksikliklerinin tespiti.
+`Python` · `Flask` · `Requests` · `BeautifulSoup` · `lxml` · `Jinja` · `Tailwind CSS` · `JavaScript` · `Font Awesome`
 
-### Benzersiz URL ve Ağ Sağlığı
-- Kırık linklerin (404, 5xx) bulunması, URL'lerde alt çizgi kullanımı ve temiz olmayan parametreli link yapıları için anlık uyarılar.
+## <a id="setup"></a> 🚀 Kurulum
 
-## <a id="technologies"></a>🛠️ Teknolojiler
+### Gereksinimler
 
-Proje, hızlı ve etkili denetim için modern teknolojiler kullanılarak oluşturulmuştur:
+- **Python 3**
 
-- **Backend:** Python 3, Flask, BeautifulSoup4, Requests, lxml
-- **Frontend:** HTML5, Tailwind CSS, JavaScript, Jinja2
-- **Performans:** Gelişmiş Paralel Veri İş Akışları (Thread pool, her zaman taze analiz — önbellek yok)
+### Adım Adım Kurulum
 
-## <a id="installation"></a>🚀 Kurulum
+1. **Depoyu klonlayın**
 
-1. **Depoyu Klonlayın:**
    ```bash
    git clone https://github.com/xkintaro/aether-seo.git
    cd aether-seo
    ```
 
-2. **Bağımlılıkları Yükleyin:**
+2. **Bağımlılıkları yükleyin**
+
    ```bash
    pip install -r requirements.txt
    ```
 
-3. **Uygulamayı Başlatın:**
+   Windows'ta bunun yerine `install-requirements.bat` dosyasını çalıştırabilirsiniz.
+
+3. **Uygulamayı başlatın**
+
    ```bash
    python app.py
    ```
-4. Uygulama çalışmaya başladıktan sonra, tarayıcınızda `http://127.0.0.1:7663` adresini ziyaret ederek projeyi kullanmaya başlayabilirsiniz.
 
-### Yapılandırma (ortam değişkenleri)
+   Windows'ta bunun yerine `run.bat` dosyasını çalıştırabilirsiniz.
+
+Uygulamayı şu adreste açın: [http://127.0.0.1:7663](http://127.0.0.1:7663).
+
+### Yapılandırma
+
+Uygulama aşağıdaki ortam değişkenleriyle yapılandırılabilir.
 
 | Değişken | Varsayılan | Açıklama |
 |---|---|---|
-| `HOST` | `127.0.0.1` | Geliştirme sunucusunun dinlediği adres. |
-| `PORT` | `7663` | Geliştirme sunucusunun portu. |
+| `HOST` | `127.0.0.1` | Sunucunun dinlediği adres. |
+| `PORT` | `7663` | Sunucunun portu. |
 | `FLASK_DEBUG` | `false` | Werkzeug hata ayıklayıcısını açar. Tarayıcıdan kod çalıştırmaya izin verdiği için başkalarının erişebildiği bir sunucuda asla açmayın. |
-| `ALLOW_PRIVATE_TARGETS` | `true` | `localhost` / yerel ağdaki bir sitenin analizine izin verir (yerel geliştirme). Uygulama başka kullanıcılara açıksa `false` yapın. Analiz edilen sayfanın tetiklediği diğer iç ağ adreslerine yapılan istekler (bağlantılar, görseller, dosyalar) her zaman engellenir. |
-| `ECO_MODE` | `false` | CPU kullanımını azaltmak için analizleri sırayla ve daha az iş parçacığıyla çalıştırır. |
+| `ALLOW_PRIVATE_TARGETS` | `true` | `localhost` veya yerel ağdaki bir sitenin analiz edilmesine izin verir. Uygulama başka kullanıcılara açıksa `false` yapın. Analiz edilen sayfadan diğer iç ağ adreslerine yapılan istekler her zaman engellenir. |
+| `ECO_MODE` | `false` | CPU kullanımını azaltmak için analizcileri sırayla ve daha az iş parçacığıyla çalıştırır. |
 
-Yalnızca `http://` ve `https://` adresleri kabul edilir; kimlik bilgisi içeren adresler (`kullanici@host`) reddedilir.
+Yalnızca `http://` ve `https://` adresleri kabul edilir. `kullanici@host` gibi kimlik bilgisi içeren adresler reddedilir.
 
-## 📄 Lisans <a id="license"></a>
+## <a id="gallery"></a> 🖼️ Galeri
 
-Bu proje MIT Lisansı altında lisanslanmıştır. Detaylar için [LICENSE](LICENSE) dosyasını inceleyebilirsiniz.
-
-## 🖼️ Galeri <a id="gallery"></a>
+<img src="static/img/md/20260301040527976.jpg" width="100%" />
 
 <img src="static/img/md/20260301040528101.jpg" width="100%" />
 
-#
-
 <img src="static/img/md/20260301040527718.jpg" width="100%" />
 
-#
-
 <img src="static/img/md/20260301040527847.jpg" width="100%" />
+
+## <a id="license"></a> 📄 Lisans
+
+Bu proje MIT Lisansı altında lisanslanmıştır. Detaylar için [LICENSE](LICENSE) dosyasına bakabilirsiniz.
 
 #
 
