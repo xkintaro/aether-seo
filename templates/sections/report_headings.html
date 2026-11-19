@@ -30,12 +30,14 @@
         <p class="text-xs text-gray-500 mb-3 uppercase tracking-wide">Heading Tree</p>
         {% macro render_tree(items, depth=0) %}
         {% for item in items %}
-        <div class="flex items-start gap-2 py-1" style="padding-left: {{ depth * 16 }}px">
+        {#- --depth is used by the mobile rule in styles.css (half indentation) -#}
+        <div class="flex items-start gap-2 py-1" style="--depth: {{ depth }}; padding-left: {{ depth * 16 }}px">
             <span class="text-xs px-1.5 py-0.5 rounded bg-neon-pink/20 text-neon-pink font-mono">{{
                 item.tag
                 }}</span>
-            <span class="text-sm text-gray-300 break-words">{{ item.text[:80] }}{% if
-                item.text|length > 80
+            {% set heading_text = item.text or '' %}
+            <span class="text-sm text-gray-300 break-words">{{ heading_text[:80] }}{% if
+                heading_text|length > 80
                 %}...{% endif %}</span>
         </div>
         {% if item.children %}

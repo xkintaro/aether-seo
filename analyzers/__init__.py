@@ -9,7 +9,11 @@ from .hreflang_analyzer import HreflangAnalyzer
 from .content_analyzer import ContentAnalyzer
 from .accessibility_analyzer import AccessibilityAnalyzer
 from .url_analyzer import URLAnalyzer
-from .utils import get_status_text, get_status_type, format_size, create_session, get_thread_session, check_url_status
+from .utils import (
+    get_status_text, get_status_type, format_size, create_session, get_thread_session,
+    check_url_status, is_private_host, decode_html, BlockedAddressError,
+)
+from .url_utils import prepare_target_url
 __version__ = '2.0.0'
 __all__ = [
     'DocumentParser',
@@ -29,4 +33,8 @@ __all__ = [
     'create_session',
     'get_thread_session',
     'check_url_status',
+    'is_private_host',
+    'decode_html',
+    'BlockedAddressError',
+    'prepare_target_url',
 ]

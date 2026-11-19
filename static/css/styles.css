@@ -335,12 +335,12 @@ html {
 }
 
 @media (max-width: 480px) {
-    .grid.grid-cols-2.md\\:grid-cols-4 {
+    .grid.grid-cols-2.md\:grid-cols-4 {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     h1.text-5xl,
-    h1.md\\:text-7xl {
+    h1.md\:text-7xl {
         font-size: 2.5rem;
     }
 
@@ -352,15 +352,15 @@ html {
         gap: 0.5rem;
     }
 
-    .grid.grid-cols-2.md\\:grid-cols-4.gap-4 {
+    .grid.grid-cols-2.md\:grid-cols-4.gap-4 {
         gap: 0.5rem;
     }
 
-    .grid.grid-cols-2.md\\:grid-cols-4.gap-4>div {
+    .grid.grid-cols-2.md\:grid-cols-4.gap-4>div {
         padding: 0.75rem;
     }
 
-    .grid.grid-cols-2.md\\:grid-cols-4.gap-4.mb-6>div p.text-2xl {
+    .grid.grid-cols-2.md\:grid-cols-4.gap-4.mb-6>div p.text-2xl {
         font-size: 1.5rem;
     }
 }
@@ -378,5 +378,51 @@ html {
     .flex.items-center.justify-between.mb-2>.sort-toolbar {
         width: 100%;
         justify-content: flex-start;
+    }
+}
+
+/* Visually hidden but available to screen readers (not in tailwind.min.css). */
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border-width: 0;
+}
+
+/* Sortable table headers are focusable (tabindex=0). */
+th[data-sort-type]:focus-visible,
+button[data-sort-target]:focus-visible {
+    outline: 1px solid #00f5ff;
+    outline-offset: 2px;
+}
+
+/* Very long lists (the analyzers no longer cap links/sitemap URLs/assets): let the
+   browser skip layout and paint of rows that are scrolled out of view. */
+#internalLinksList > div,
+#externalLinksList > div,
+#sitemapList > div,
+#hreflangList > div,
+#cssFilesList > div,
+#jsFilesList > div {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 44px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
     }
 }

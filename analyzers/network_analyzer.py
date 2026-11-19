@@ -1,71 +1,129 @@
 import time
 from bs4 import BeautifulSoup
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urljoin, urlparse, urldefrag
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import requests
 from config import (
-    REQUEST_TIMEOUT, REQUEST_HEADERS,
+    REQUEST_TIMEOUT,
     CSS_SIZE_WARNING_KB, JS_SIZE_WARNING_KB,
     MAX_CONCURRENT_REQUESTS,
-    ECO_MODE, ECO_DELAY, ECO_MAX_WORKERS,
-    MAX_LINKS_TO_CHECK, MAX_ASSETS_TO_CHECK
+    ECO_MODE, ECO_MAX_WORKERS,
 )
-from .utils import get_status_text, get_status_type, format_size, create_session, check_url_status
+from .utils import format_size, create_session, check_url_status
 from .url_utils import is_internal_link as _is_internal_link
+
+_HTTP_SCHEMES = ('http', 'https')
+# Safety bound for the streamed size probe of a single CSS/JS file whose server sends no
+# Content-Length (per-file, not a limit on how many assets are checked).
+_ASSET_PROBE_MAX_BYTES = 50 * 1024 * 1024
+# <link rel=...> values that make the browser actually load the resource (canonical,
+# alternate, preconnect, dns-prefetch etc. are not loaded resources -> not mixed content).
+_LOADING_LINK_RELS = frozenset({
+    'stylesheet', 'icon', 'shortcut', 'apple-touch-icon', 'apple-touch-icon-precomposed',
+    'mask-icon', 'preload', 'modulepreload', 'prefetch', 'manifest',
+})
+
+
+def _parallel_map(fn, items, max_workers, on_error):
+    """Run fn over items concurrently; an exception in one item never kills the others."""
+    results = []
+    if not items:
+        return results
+    with ThreadPoolExecutor(max_workers=max(1, min(max_workers, len(items)))) as executor:
+        futures = {executor.submit(fn, item): item for item in items}
+        for future in as_completed(futures):
+            item = futures[future]
+            try:
+                results.append(future.result())
+            except Exception as e:
+                results.append(on_error(item, e))
+    return results
+
+
+def _is_broken(code) -> bool:
+    # 429 means "rate limited by the server", not a broken link.
+    return (code or 0) >= 400 and code != 429
+
+
+def _retry_after_seconds(headers, default: float) -> float:
+    try:
+        return max(0.0, float((headers or {}).get('Retry-After', default)))
+    except (TypeError, ValueError):
+        return default
+
+
+def _rel_tokens(tag) -> set:
+    rel = tag.get('rel') or []
+    if isinstance(rel, str):
+        rel = rel.split()
+    return {r.lower() for r in rel}
+
+
 class NetworkAnalyzer:
-    def __init__(self, soup: BeautifulSoup, base_url: str, domain: str, session=None, cached_elements=None):
+    def __init__(self, soup: BeautifulSoup, base_url: str, domain: str, session=None, cached_elements=None, page_url: str = None):
         self.soup = soup
         self.base_url = base_url
         self.domain = domain
         self.session = session or create_session()
         self._cached_elements = cached_elements
+        self._max_workers = ECO_MAX_WORKERS if ECO_MODE else MAX_CONCURRENT_REQUESTS
+        # Relative URLs resolve against <base href> (if any), else against the page URL.
+        doc_url = page_url or base_url
+        base_tag = soup.find('base', href=True) if soup is not None else None
+        self.resolve_base = urljoin(doc_url, base_tag['href'].strip()) if base_tag else doc_url
+
+    def _resolve(self, href: str) -> str:
+        return urljoin(self.resolve_base, href)
+
     def analyze(self) -> dict:
         links = self._extract_and_check_links()
         assets = self._analyze_assets()
-        known_urls = set()
-        for a in assets.get('css', {}).get('data', []):
-            known_urls.add(a.get('full_url', ''))
-        for a in assets.get('js', {}).get('data', []):
-            known_urls.add(a.get('full_url', ''))
-        mixed_content = self._check_mixed_content(known_urls)
+        mixed_content = self._check_mixed_content()
         return {
             'links': links,
             'assets': assets,
             'mixed_content': mixed_content,
             'summary': self._generate_summary(links, assets, mixed_content)
         }
+
     def _extract_and_check_links(self) -> dict:
-        links = []
         a_tags = self._cached_elements.links if self._cached_elements else self.soup.find_all('a', href=True)
         seen_urls = set()
         unique_links = []
         for tag in a_tags:
-            href = tag.get('href', '').strip()
-            if not href or href.startswith(('javascript:', 'mailto:', 'tel:', '#')):
+            href = (tag.get('href') or '').strip()
+            if not href or href.startswith('#'):
                 continue
-            full_url = urljoin(self.base_url, href)
+            full_url = self._resolve(href)
+            # Only http(s) targets can be checked (skips javascript:, mailto:, tel:, data:, ...).
+            if urlparse(full_url).scheme.lower() not in _HTTP_SCHEMES:
+                continue
+            # /page and /page#section are the same document: list and request it once.
+            full_url = urldefrag(full_url)[0]
             if full_url in seen_urls:
                 continue
             seen_urls.add(full_url)
-            is_internal = self._is_internal(full_url)
-            is_absolute = href.startswith(('http://', 'https://'))
-            link_type = 'absolute' if is_absolute else 'relative'
+            rel = tag.get('rel') or []
+            if isinstance(rel, str):
+                rel = rel.split()
             unique_links.append({
                 'href': href,
                 'full_url': full_url,
                 'text': tag.get_text(strip=True)[:100],
-                'is_internal': is_internal,
-                'type': link_type,
+                'is_internal': self._is_internal(full_url),
+                'type': 'absolute' if href.lower().startswith(('http://', 'https://')) else 'relative',
                 'target': tag.get('target', ''),
-                'rel': tag.get('rel', []),
-                'nofollow': 'nofollow' in (tag.get('rel', []) or [])
+                'rel': rel,
+                'nofollow': 'nofollow' in {r.lower() for r in rel}
             })
         links = self._check_link_statuses(unique_links)
         internal_links = [l for l in links if l['is_internal']]
         external_links = [l for l in links if not l['is_internal']]
-        broken_internal = [l for l in internal_links if l.get('status_code', 0) >= 400]
-        broken_external = [l for l in external_links if l.get('status_code', 0) >= 400]
-        internal_links.sort(key=lambda x: (x.get('status_code', 0) < 400, x.get('status_code', 0)))
-        external_links.sort(key=lambda x: (x.get('status_code', 0) < 400, x.get('status_code', 0)))
+        broken_internal = [l for l in internal_links if _is_broken(l.get('status_code', 0))]
+        broken_external = [l for l in external_links if _is_broken(l.get('status_code', 0))]
+        sort_key = lambda x: (not _is_broken(x.get('status_code', 0)), x.get('status_code', 0))
+        internal_links.sort(key=sort_key)
+        external_links.sort(key=sort_key)
         return {
             'internal': {
                 'total': len(internal_links),
@@ -79,76 +137,94 @@ class NetworkAnalyzer:
             },
             'total': len(links),
             'total_broken': len(broken_internal) + len(broken_external),
+            'unreachable': len([l for l in links if not l.get('status_code')]),
+            'rate_limited': len([l for l in links if l.get('status_code') == 429]),
             'link_types': {
                 'absolute': len([l for l in links if l['type'] == 'absolute']),
                 'relative': len([l for l in links if l['type'] == 'relative'])
             },
             'status': 'error' if (broken_internal or broken_external) else 'success'
         }
+
     def _check_link_statuses(self, links: list) -> list:
+        retry_after = {}
+
         def check_single_link(link):
             result = check_url_status(self.session, link['full_url'])
             link['status_code'] = result['status_code']
             link['status_text'] = result['status_text']
             link['status_type'] = result['status_type']
+            if result['status_code'] == 429:
+                retry_after[link['full_url']] = _retry_after_seconds(result.get('headers'), 1.0)
             return link
-        links_to_check = links[:MAX_LINKS_TO_CHECK]
-        unchecked = links[MAX_LINKS_TO_CHECK:]
-        max_workers = ECO_MAX_WORKERS if ECO_MODE else MAX_CONCURRENT_REQUESTS
-        with ThreadPoolExecutor(max_workers=max_workers) as executor:
-            futures = {executor.submit(check_single_link, link): link for link in links_to_check}
-            results = []
-            for future in as_completed(futures):
-                results.append(future.result())
-        for link in unchecked:
-            link['status_code'] = None
-            link['status_text'] = 'Not checked (limit)'
-            link['status_type'] = 'unchecked'
-        results.extend(unchecked)
+
+        def on_error(link, exc):
+            link.update({'status_code': 0, 'status_text': str(exc)[:50] or 'Error', 'status_type': 'error'})
+            return link
+
+        results = _parallel_map(check_single_link, links, self._max_workers, on_error)
+        # Servers throttle bursts of requests (e.g. Wikipedia answers 429): re-check those
+        # links with low concurrency after a short pause instead of reporting them broken.
+        for attempt in (1, 2):
+            throttled = [l for l in results if l.get('status_code') == 429]
+            if not throttled:
+                break
+            time.sleep(min(5.0, max([retry_after.get(l['full_url'], 1.0) for l in throttled] + [attempt])))
+            retry_after.clear()
+            _parallel_map(check_single_link, throttled, min(2, self._max_workers), on_error)
         return results
-    def _check_mixed_content(self, known_urls: set = None) -> dict:
-        parsed_base = urlparse(self.base_url)
-        if parsed_base.scheme != 'https':
-            return {'has_mixed': False, 'items': [], 'status': 'success', 'message': 'Page is not HTTPS, mixed content check skipped.'}
-        if known_urls is None:
-            known_urls = set()
+
+    def _check_mixed_content(self) -> dict:
+        if urlparse(self.base_url).scheme.lower() != 'https':
+            return {'has_mixed': False, 'items': [], 'observed_resources': [], 'status': 'success',
+                    'message': 'Page is not HTTPS, mixed content check skipped.'}
+        if self._cached_elements:
+            ce = self._cached_elements
+            candidates = (list(ce.images) + list(ce.iframes) + list(ce.embed_tags) + list(ce.object_tags)
+                          + list(ce.scripts) + list(ce.link_tags) + list(ce.videos) + list(ce.audios)
+                          + self.soup.find_all(['source', 'track', 'input']))
+        else:
+            candidates = self.soup.find_all(['img', 'iframe', 'embed', 'object', 'script', 'link',
+                                             'video', 'audio', 'source', 'track', 'input'])
         mixed_items = []
-        remaining_tags = {'img': 'src', 'iframe': 'src', 'embed': 'src', 'object': 'data', 'source': 'src'}
-        if self._cached_elements:
-            check_elements = (list(self._cached_elements.images) +
-                            list(self._cached_elements.iframes) +
-                            list(self._cached_elements.embed_tags) +
-                            list(self._cached_elements.object_tags))
-            check_elements.extend(self.soup.find_all('source'))
-        else:
-            check_elements = self.soup.find_all(list(remaining_tags.keys()))
-        for el in check_elements:
-            attr = remaining_tags.get(el.name)
-            if attr:
-                url = el.get(attr, '')
-                if url and url.startswith('http://'):
-                    mixed_items.append({
-                        'tag': el.name,
-                        'url': url,
-                        'line': getattr(el, 'sourceline', 'Unknown')
-                    })
-        script_link_elements = []
-        if self._cached_elements:
-            script_link_elements = [(el, 'src') for el in self._cached_elements.scripts if el.get('src')]
-            script_link_elements += [(el, 'href') for el in self._cached_elements.link_tags if el.get('href')]
-        else:
-            for tag_name, attr in [('script', 'src'), ('link', 'href')]:
-                for el in self.soup.find_all(tag_name):
-                    if el.get(attr):
-                        script_link_elements.append((el, attr))
-        for el, attr in script_link_elements:
-            url = el.get(attr, '')
-            if url and url.startswith('http://') and urljoin(self.base_url, url) not in known_urls:
-                mixed_items.append({
-                    'tag': el.name,
-                    'url': url,
-                    'line': getattr(el, 'sourceline', 'Unknown')
-                })
+        seen = set()
+
+        def add(el, raw):
+            raw = (raw or '').strip()
+            if not raw:
+                return
+            # Resolve so that relative URLs under an http:// <base href> are caught as well.
+            if not self._resolve(raw).lower().startswith('http://'):
+                return
+            key = (el.name, raw)
+            if key in seen:
+                return
+            seen.add(key)
+            mixed_items.append({
+                'tag': el.name,
+                'url': raw,
+                'line': getattr(el, 'sourceline', None) or 'Unknown'
+            })
+
+        for el in candidates:
+            name = el.name
+            if name == 'link':
+                if _rel_tokens(el) & _LOADING_LINK_RELS:
+                    add(el, el.get('href'))
+                continue
+            if name == 'object':
+                add(el, el.get('data'))
+                continue
+            if name == 'input':
+                if (el.get('type') or '').lower() == 'image':
+                    add(el, el.get('src'))
+                continue
+            add(el, el.get('src'))
+            if name in ('img', 'source'):
+                for part in (el.get('srcset') or '').split(','):
+                    add(el, part.strip().split(' ')[0])
+            if name == 'video':
+                add(el, el.get('poster'))
         if mixed_items:
             return {
                 'has_mixed': True,
@@ -162,6 +238,7 @@ class NetworkAnalyzer:
             'status': 'success',
             'message': 'All resources are secure (HTTPS)'
         }
+
     def _analyze_assets(self) -> dict:
         css_assets = self._check_asset_sizes(self._get_css_assets())
         js_assets = self._check_asset_sizes(self._get_js_assets())
@@ -173,6 +250,7 @@ class NetworkAnalyzer:
             'css': {
                 'total': len(css_assets),
                 'oversized': len(oversized_css),
+                'broken': len([a for a in css_assets if _is_broken(a.get('status_code', 0))]),
                 'data': css_assets,
                 'size_limit_kb': CSS_SIZE_WARNING_KB,
                 'total_size_bytes': css_total_bytes
@@ -180,93 +258,121 @@ class NetworkAnalyzer:
             'js': {
                 'total': len(js_assets),
                 'oversized': len(oversized_js),
+                'broken': len([a for a in js_assets if _is_broken(a.get('status_code', 0))]),
                 'data': js_assets,
                 'size_limit_kb': JS_SIZE_WARNING_KB,
                 'total_size_bytes': js_total_bytes
             },
             'status': 'warning' if (oversized_css or oversized_js) else 'success'
         }
+
+    def _collect_assets(self, tags, attr: str, asset_type: str, extra=None) -> list:
+        assets = []
+        seen = set()
+        for tag in tags:
+            href = (tag.get(attr) or '').strip()
+            if not href:
+                continue
+            full_url = urldefrag(self._resolve(href))[0]
+            if urlparse(full_url).scheme.lower() not in _HTTP_SCHEMES or full_url in seen:
+                continue  # inline data: assets / duplicates are not separate downloads
+            seen.add(full_url)
+            asset = {
+                'type': asset_type,
+                'href': href,
+                'full_url': full_url,
+                'is_external': not self._is_internal(full_url)
+            }
+            if extra:
+                asset.update(extra(tag))
+            assets.append(asset)
+        return assets
+
     def _get_css_assets(self) -> list:
-        css_assets = []
         if self._cached_elements:
-            link_tags = [t for t in self._cached_elements.link_tags if 'stylesheet' in (t.get('rel') or [])]
+            link_tags = self._cached_elements.link_tags
         else:
-            link_tags = self.soup.find_all('link', rel='stylesheet')
-        for tag in link_tags:
-            href = tag.get('href', '')
-            if href:
-                css_assets.append({
-                    'type': 'css',
-                    'href': href,
-                    'full_url': urljoin(self.base_url, href),
-                    'is_external': not self._is_internal(urljoin(self.base_url, href))
-                })
-        return css_assets
+            link_tags = self.soup.find_all('link', href=True)
+        link_tags = [t for t in link_tags if 'stylesheet' in _rel_tokens(t)]
+        return self._collect_assets(link_tags, 'href', 'css')
+
     def _get_js_assets(self) -> list:
-        js_assets = []
         if self._cached_elements:
             script_tags = [t for t in self._cached_elements.scripts if t.get('src')]
         else:
             script_tags = self.soup.find_all('script', src=True)
-        for tag in script_tags:
-            src = tag.get('src', '')
-            if src:
-                js_assets.append({
-                    'type': 'js',
-                    'href': src,
-                    'full_url': urljoin(self.base_url, src),
-                    'is_external': not self._is_internal(urljoin(self.base_url, src)),
-                    'async': tag.has_attr('async'),
-                    'defer': tag.has_attr('defer')
-                })
-        return js_assets
+        return self._collect_assets(script_tags, 'src', 'js', extra=lambda tag: {
+            'async': tag.has_attr('async'),
+            'defer': tag.has_attr('defer')
+        })
+
+    def _probe_size_by_download(self, url: str):
+        """Stream the body and count transferred bytes (used only when no Content-Length)."""
+        try:
+            with self.session.get(url, timeout=REQUEST_TIMEOUT, stream=True, allow_redirects=True) as response:
+                if not (200 <= response.status_code < 300):
+                    return None
+                total = 0
+                for chunk in response.raw.stream(64 * 1024, decode_content=False):
+                    total += len(chunk)
+                    if total >= _ASSET_PROBE_MAX_BYTES:
+                        break
+                return total
+        except (requests.exceptions.RequestException, OSError, ValueError):
+            return None
+
     def _check_asset_sizes(self, assets: list) -> list:
-        def check_single_asset(asset):
-            result = check_url_status(self.session, asset['full_url'])
-            if result['status_code'] > 0:
-                content_length = result.get('headers', {}).get('Content-Length')
-                if content_length:
-                    size_bytes = int(content_length)
-                    size_kb = round(size_bytes / 1024, 2)
-                    limit = CSS_SIZE_WARNING_KB if asset['type'] == 'css' else JS_SIZE_WARNING_KB
-                    asset['size_bytes'] = size_bytes
-                    asset['size_kb'] = size_kb
-                    asset['size_formatted'] = format_size(size_bytes)
-                    asset['is_oversized'] = size_kb > limit
-                    asset['recommendation'] = f'File size exceeds {limit}KB limit. Compression/minify recommended.' if asset['is_oversized'] else None
-                else:
-                    asset['size_bytes'] = None
-                    asset['size_kb'] = None
-                    asset['size_formatted'] = 'Unknown'
-                    asset['is_oversized'] = False
-                    asset['recommendation'] = None
-                asset['status_code'] = result['status_code']
-            else:
-                asset['size_bytes'] = None
-                asset['size_kb'] = None
-                asset['size_formatted'] = 'Inaccessible'
-                asset['is_oversized'] = False
-                asset['status_code'] = 0
-                asset['error'] = result['status_text']
-            return asset
-        assets_to_check = assets[:MAX_ASSETS_TO_CHECK]
-        unchecked = assets[MAX_ASSETS_TO_CHECK:]
-        max_workers = ECO_MAX_WORKERS if ECO_MODE else MAX_CONCURRENT_REQUESTS
-        with ThreadPoolExecutor(max_workers=max_workers) as executor:
-            futures = {executor.submit(check_single_asset, asset): asset for asset in assets_to_check}
-            results = []
-            for future in as_completed(futures):
-                results.append(future.result())
-        for asset in unchecked:
+        def set_unknown(asset, label):
             asset['size_bytes'] = None
             asset['size_kb'] = None
-            asset['size_formatted'] = 'Not checked (limit)'
+            asset['size_formatted'] = label
             asset['is_oversized'] = False
-            asset['status_code'] = None
-        results.extend(unchecked)
-        return results
+            asset['recommendation'] = None
+
+        def check_single_asset(asset):
+            result = check_url_status(self.session, asset['full_url'])
+            status_code = result['status_code']
+            asset['status_code'] = status_code
+            asset['status_text'] = result['status_text']
+            if status_code <= 0 or status_code >= 400:
+                # Unreachable, or an error page whose size must not be reported as the asset size.
+                set_unknown(asset, 'Inaccessible')
+                asset['error'] = result['status_text']
+                return asset
+            size_bytes = None
+            try:
+                content_length = (result.get('headers') or {}).get('Content-Length')
+                if content_length is not None:
+                    size_bytes = int(str(content_length).split(',')[0].strip())
+                    if size_bytes < 0:
+                        size_bytes = None
+            except (ValueError, TypeError):
+                size_bytes = None
+            if size_bytes is None:
+                size_bytes = self._probe_size_by_download(asset['full_url'])
+            if size_bytes is None:
+                set_unknown(asset, 'Unknown')
+                return asset
+            size_kb = round(size_bytes / 1024, 2)
+            limit = CSS_SIZE_WARNING_KB if asset['type'] == 'css' else JS_SIZE_WARNING_KB
+            asset['size_bytes'] = size_bytes
+            asset['size_kb'] = size_kb
+            asset['size_formatted'] = format_size(size_bytes)
+            asset['is_oversized'] = size_kb > limit
+            asset['recommendation'] = f'File size exceeds {limit}KB limit. Compression/minify recommended.' if asset['is_oversized'] else None
+            return asset
+
+        def on_error(asset, exc):
+            set_unknown(asset, 'Inaccessible')
+            asset['status_code'] = 0
+            asset['error'] = str(exc)[:50] or 'Error'
+            return asset
+
+        return _parallel_map(check_single_asset, assets, self._max_workers, on_error)
+
     def _is_internal(self, url: str) -> bool:
         return _is_internal_link(url, self.domain)
+
     def _generate_summary(self, links: dict, assets: dict, mixed_content: dict) -> dict:
         total_issues = links['total_broken'] + assets['css']['oversized'] + assets['js']['oversized']
         if mixed_content['has_mixed']:

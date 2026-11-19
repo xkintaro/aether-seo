@@ -81,7 +81,7 @@
                             {% if data.results.content.inline_code.status == 'success' %}bg-neon-green
                             {% elif data.results.content.inline_code.status == 'warning' %}bg-neon-amber
                             {% else %}bg-neon-red{% endif %}"
-                style="width: {{ min(data.results.content.inline_code.ratio, 100) }}%">
+                style="width: {{ [[data.results.content.inline_code.ratio or 0, 0]|max, 100]|min }}%">
             </div>
         </div>
     </div>
@@ -105,7 +105,7 @@
                     <div class="h-full rounded-full 
                                     {% if kw.density > 5 %}bg-neon-red
                                     {% elif kw.density > 3 %}bg-neon-amber
-                                    {% else %}bg-neon-cyan{% endif %}" style="width: {{ min(kw.density * 10, 100) }}%">
+                                    {% else %}bg-neon-cyan{% endif %}" style="width: {{ [(kw.density or 0) * 10, 100]|min }}%">
                     </div>
                 </div>
                 <span class="text-xs font-mono w-12 text-right
@@ -135,11 +135,11 @@
         </p>
     </div>
     {% else %}
-    <p class="text-gray-500">Content analysis could not be performed</p>
+    <p class="text-gray-500 break-words">Content analysis could not be performed{% if data.results.content is mapping and data.results.content.error %}: {{ data.results.content.error }}{% endif %}</p>
     {% endif %}
 
 
-    {% if data.results.content.deprecated_tags %}
+    {% if data.results.content is mapping and data.results.content.deprecated_tags %}
     <div
         class="mt-4 p-4 rounded-lg border 
                     {% if data.results.content.deprecated_tags.has_deprecated %}bg-neon-red/5 border-neon-red/30{% else %}bg-neon-green/5 border-neon-green/30{% endif %}">

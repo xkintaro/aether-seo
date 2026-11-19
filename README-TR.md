@@ -71,7 +71,7 @@ Proje, hızlı ve etkili denetim için modern teknolojiler kullanılarak oluştu
 
 - **Backend:** Python 3, Flask, BeautifulSoup4, Requests, lxml
 - **Frontend:** HTML5, Tailwind CSS, JavaScript, Jinja2
-- **Performans:** Gelişmiş Paralel Veri İş Akışları (Thread pool ve TTL Cache Sistemi `cachetools`)
+- **Performans:** Gelişmiş Paralel Veri İş Akışları (Thread pool, her zaman taze analiz — önbellek yok)
 
 ## <a id="installation"></a>🚀 Kurulum
 
@@ -91,6 +91,18 @@ Proje, hızlı ve etkili denetim için modern teknolojiler kullanılarak oluştu
    python app.py
    ```
 4. Uygulama çalışmaya başladıktan sonra, tarayıcınızda `http://127.0.0.1:7663` adresini ziyaret ederek projeyi kullanmaya başlayabilirsiniz.
+
+### Yapılandırma (ortam değişkenleri)
+
+| Değişken | Varsayılan | Açıklama |
+|---|---|---|
+| `HOST` | `127.0.0.1` | Geliştirme sunucusunun dinlediği adres. |
+| `PORT` | `7663` | Geliştirme sunucusunun portu. |
+| `FLASK_DEBUG` | `false` | Werkzeug hata ayıklayıcısını açar. Tarayıcıdan kod çalıştırmaya izin verdiği için başkalarının erişebildiği bir sunucuda asla açmayın. |
+| `ALLOW_PRIVATE_TARGETS` | `true` | `localhost` / yerel ağdaki bir sitenin analizine izin verir (yerel geliştirme). Uygulama başka kullanıcılara açıksa `false` yapın. Analiz edilen sayfanın tetiklediği diğer iç ağ adreslerine yapılan istekler (bağlantılar, görseller, dosyalar) her zaman engellenir. |
+| `ECO_MODE` | `false` | CPU kullanımını azaltmak için analizleri sırayla ve daha az iş parçacığıyla çalıştırır. |
+
+Yalnızca `http://` ve `https://` adresleri kabul edilir; kimlik bilgisi içeren adresler (`kullanici@host`) reddedilir.
 
 ## 📄 Lisans <a id="license"></a>
 
