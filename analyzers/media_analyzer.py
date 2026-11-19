@@ -8,7 +8,7 @@ from config import (
     LAZY_LOAD_THRESHOLD_PX,
     REQUEST_TIMEOUT, REQUEST_HEADERS,
     ECO_MODE, ECO_DELAY, ECO_MAX_WORKERS, MAX_CONCURRENT_REQUESTS,
-    MAX_MEDIA_WORKERS, MAX_IMAGES_TO_CHECK, FAVICON_TIMEOUT,
+    MAX_MEDIA_WORKERS, FAVICON_TIMEOUT,
     MEDIA_HEAD_TIMEOUT
 )
 import time
@@ -506,7 +506,6 @@ class MediaAnalyzer:
         targets = [(i, item) for i, item in enumerate(items) if item.get('src_full')]
         if not targets:
             return
-        targets = targets[:MAX_IMAGES_TO_CHECK]
 
         def fetch_single(entry):
             idx, item = entry

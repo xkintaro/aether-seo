@@ -20,15 +20,9 @@ LEGACY_IMAGE_FORMATS: Final[FrozenSet[str]] = frozenset({'jpg', 'jpeg', 'png', '
 RECOMMENDED_VIDEO_FORMATS: Final[FrozenSet[str]] = frozenset({'webm', 'mp4'})
 LEGACY_VIDEO_FORMATS: Final[FrozenSet[str]] = frozenset({'avi', 'mov', 'wmv', 'flv'})
 SSL_WARNING_DAYS: Final[int] = 30
-MAX_SITEMAP_CHECK: Final[int] = 50
-CACHE_MAXSIZE: Final[int] = 50
-CACHE_TTL: Final[int] = 300
 PARALLEL_ANALYZER_WORKERS: Final[int] = 6
 CONNECTION_POOL_SIZE: Final[int] = 20
 MAX_MEDIA_WORKERS: Final[int] = 10
-MAX_LINKS_TO_CHECK: Final[int] = 100
-MAX_IMAGES_TO_CHECK: Final[int] = 80
-MAX_ASSETS_TO_CHECK: Final[int] = 50
 FAVICON_TIMEOUT: Final[int] = 1
 MEDIA_HEAD_TIMEOUT: Final[int] = 5
 HEAD_FALLBACK_CODES: Final[FrozenSet[int]] = frozenset({405, 403, 501})
@@ -69,7 +63,7 @@ ARIA_ATTRIBUTES: Final[FrozenSet[str]] = frozenset({
     'aria-placeholder', 'aria-posinset', 'aria-setsize',
     'aria-errormessage', 'aria-keyshortcuts', 'aria-roledescription'
 })
-ECO_MODE: Final[bool] = os.environ.get('ECO_MODE', 'true').lower() == 'true'
+ECO_MODE: Final[bool] = os.environ.get('ECO_MODE', 'false').lower() == 'true'
 ECO_DELAY: Final[float] = 0.05
 ECO_MAX_WORKERS: Final[int] = 2
 ECO_CPU_LABEL: Final[str] = "5%"

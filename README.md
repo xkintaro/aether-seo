@@ -71,7 +71,7 @@ The project is built using modern technologies for fast and effective auditing:
 
 - **Backend:** Python 3, Flask, BeautifulSoup4, Requests, lxml
 - **Frontend:** HTML5, Tailwind CSS, JavaScript, Jinja2
-- **Performance:** Advanced Parallel Data Workflows (Thread pool and TTL Cache System `cachetools`)
+- **Performance:** Advanced Parallel Data Workflows (Thread pool, always fresh analysis — no caching)
 
 ## <a id="installation"></a>🚀 Installation
 

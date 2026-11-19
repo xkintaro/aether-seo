@@ -7,7 +7,6 @@ from config import (
     CSS_SIZE_WARNING_KB, JS_SIZE_WARNING_KB,
     MAX_CONCURRENT_REQUESTS,
     ECO_MODE, ECO_DELAY, ECO_MAX_WORKERS,
-    MAX_LINKS_TO_CHECK, MAX_ASSETS_TO_CHECK
 )
 from .utils import get_status_text, get_status_type, format_size, create_session, check_url_status
 from .url_utils import is_internal_link as _is_internal_link
@@ -92,19 +91,12 @@ class NetworkAnalyzer:
             link['status_text'] = result['status_text']
             link['status_type'] = result['status_type']
             return link
-        links_to_check = links[:MAX_LINKS_TO_CHECK]
-        unchecked = links[MAX_LINKS_TO_CHECK:]
         max_workers = ECO_MAX_WORKERS if ECO_MODE else MAX_CONCURRENT_REQUESTS
         with ThreadPoolExecutor(max_workers=max_workers) as executor:
-            futures = {executor.submit(check_single_link, link): link for link in links_to_check}
+            futures = {executor.submit(check_single_link, link): link for link in links}
             results = []
             for future in as_completed(futures):
                 results.append(future.result())
-        for link in unchecked:
-            link['status_code'] = None
-            link['status_text'] = 'Not checked (limit)'
-            link['status_type'] = 'unchecked'
-        results.extend(unchecked)
         return results
     def _check_mixed_content(self, known_urls: set = None) -> dict:
         parsed_base = urlparse(self.base_url)
@@ -249,21 +241,12 @@ class NetworkAnalyzer:
                 asset['status_code'] = 0
                 asset['error'] = result['status_text']
             return asset
-        assets_to_check = assets[:MAX_ASSETS_TO_CHECK]
-        unchecked = assets[MAX_ASSETS_TO_CHECK:]
         max_workers = ECO_MAX_WORKERS if ECO_MODE else MAX_CONCURRENT_REQUESTS
         with ThreadPoolExecutor(max_workers=max_workers) as executor:
-            futures = {executor.submit(check_single_asset, asset): asset for asset in assets_to_check}
+            futures = {executor.submit(check_single_asset, asset): asset for asset in assets}
             results = []
             for future in as_completed(futures):
                 results.append(future.result())
-        for asset in unchecked:
-            asset['size_bytes'] = None
-            asset['size_kb'] = None
-            asset['size_formatted'] = 'Not checked (limit)'
-            asset['is_oversized'] = False
-            asset['status_code'] = None
-        results.extend(unchecked)
         return results
     def _is_internal(self, url: str) -> bool:
         return _is_internal_link(url, self.domain)

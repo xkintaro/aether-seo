@@ -4,7 +4,7 @@ from bs4 import BeautifulSoup
 from urllib.parse import urljoin
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from config import REQUEST_TIMEOUT, REQUEST_HEADERS, MAX_CONCURRENT_REQUESTS, ECO_MODE, ECO_MAX_WORKERS, MAX_SITEMAP_CHECK
+from config import REQUEST_TIMEOUT, REQUEST_HEADERS, MAX_CONCURRENT_REQUESTS, ECO_MODE, ECO_MAX_WORKERS
 from .utils import get_status_text, get_status_type, create_session, check_url_status
 class SitemapRobotAnalyzer:
     def __init__(self, base_url: str, session=None):
@@ -104,11 +104,7 @@ class SitemapRobotAnalyzer:
             if sitemap_result['exists']:
                 all_page_urls.extend(sitemap_result.get('urls', []))
         if all_page_urls:
-            total_found = len(all_page_urls)
-            urls_to_check = all_page_urls[:MAX_SITEMAP_CHECK]
-            urls_to_check = self._check_sitemap_url_statuses(urls_to_check)
-            unchecked_count = max(0, total_found - MAX_SITEMAP_CHECK)
-            all_page_urls = urls_to_check
+            all_page_urls = self._check_sitemap_url_statuses(all_page_urls)
         broken_urls = [u for u in all_page_urls if u.get('status_code', 0) >= 400]
         redirect_urls = [u for u in all_page_urls if 300 <= u.get('status_code', 0) < 400]
         if not any(s['exists'] for s in all_sitemaps):
@@ -120,8 +116,6 @@ class SitemapRobotAnalyzer:
         else:
             status = 'success'
             message = f'{len(all_page_urls)} URLs checked, all valid'
-            if unchecked_count > 0:
-                message += f' (+{unchecked_count} URLs not checked)'
         primary_url = default_sitemap
         for s in all_sitemaps:
             if s['exists']:

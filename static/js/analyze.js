@@ -62,3 +62,15 @@ document.getElementById('urlInput').addEventListener('input', function (e) {
     value = value.replace(/^https?:\/\//i, '');
     e.target.value = value;
 });
+
+// Coming from a refreshed report page (/?url=...&auto=1): re-run a fresh analysis.
+(function () {
+    const params = new URLSearchParams(window.location.search);
+    const url = (params.get('url') || '').replace(/^https?:\/\//i, '');
+    if (!url) return;
+    document.getElementById('urlInput').value = url;
+    history.replaceState(null, '', window.location.pathname);
+    if (params.get('auto') === '1') {
+        document.getElementById('analyzeForm').requestSubmit();
+    }
+})();

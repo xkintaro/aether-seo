@@ -71,7 +71,7 @@ Proje, hızlı ve etkili denetim için modern teknolojiler kullanılarak oluştu
 
 - **Backend:** Python 3, Flask, BeautifulSoup4, Requests, lxml
 - **Frontend:** HTML5, Tailwind CSS, JavaScript, Jinja2
-- **Performans:** Gelişmiş Paralel Veri İş Akışları (Thread pool ve TTL Cache Sistemi `cachetools`)
+- **Performans:** Gelişmiş Paralel Veri İş Akışları (Thread pool, her zaman taze analiz — önbellek yok)
 
 ## <a id="installation"></a>🚀 Kurulum
 

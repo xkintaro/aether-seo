@@ -3,7 +3,6 @@ import threading
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
-from urllib.parse import urlparse as _urlparse
 from config import REQUEST_TIMEOUT, REQUEST_HEADERS, CONNECTION_POOL_SIZE, HEAD_FALLBACK_CODES
 def get_status_text(code: int) -> str:
     status_texts = {
@@ -69,20 +68,12 @@ def get_thread_session():
         _thread_local.session = create_session()
     return _thread_local.session
 
-_head_unsupported_domains: set = set()
-
 def check_url_status(session, url, timeout=None):
     if timeout is None:
         timeout = REQUEST_TIMEOUT // 2
-    domain = _urlparse(url).netloc
     try:
-        if domain not in _head_unsupported_domains:
-            response = session.head(url, timeout=timeout, allow_redirects=True)
-            if response.status_code in HEAD_FALLBACK_CODES:
-                _head_unsupported_domains.add(domain)
-                response = session.get(url, timeout=timeout, allow_redirects=True, stream=True)
-                response.close()
-        else:
+        response = session.head(url, timeout=timeout, allow_redirects=True)
+        if response.status_code in HEAD_FALLBACK_CODES:
             response = session.get(url, timeout=timeout, allow_redirects=True, stream=True)
             response.close()
         return {
