@@ -1,5 +1,21 @@
 import os
 from typing import Final, FrozenSet, Dict
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    value = os.environ.get(name)
+    if value is None or not value.strip():
+        return default
+    return value.strip().lower() in ('1', 'true', 'yes', 'on')
+
+
+def _env_int(name: str, default: int) -> int:
+    try:
+        return int(os.environ.get(name, default))
+    except (TypeError, ValueError):
+        return default
+
+
 REQUEST_TIMEOUT: Final[int] = 10
 REQUEST_HEADERS: Final[Dict[str, str]] = {
     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
@@ -63,7 +79,10 @@ ARIA_ATTRIBUTES: Final[FrozenSet[str]] = frozenset({
     'aria-placeholder', 'aria-posinset', 'aria-setsize',
     'aria-errormessage', 'aria-keyshortcuts', 'aria-roledescription'
 })
-ECO_MODE: Final[bool] = os.environ.get('ECO_MODE', 'false').lower() == 'true'
+# Allow analyzing a target on localhost / a private network (local development sites).
+# Set ALLOW_PRIVATE_TARGETS=false when the app is exposed to other users.
+ALLOW_PRIVATE_TARGETS: Final[bool] = _env_bool('ALLOW_PRIVATE_TARGETS', True)
+ECO_MODE: Final[bool] = _env_bool('ECO_MODE', False)
 ECO_DELAY: Final[float] = 0.05
 ECO_MAX_WORKERS: Final[int] = 2
 ECO_CPU_LABEL: Final[str] = "5%"
@@ -71,3 +90,8 @@ APP_TITLE: Final[str] = "Aether SEO"
 COPYRIGHT_TEXT: Final[str] = "Developed by Kintaro"
 SOCIAL_GITHUB: Final[str] = "https://github.com/xkintaro/aether-seo"
 SOCIAL_DISCORD: Final[str] = "https://discord.gg/NSQk27Zdkv"
+# Development server settings (python app.py). The Werkzeug debugger allows
+# arbitrary code execution from the browser, so it is off unless FLASK_DEBUG=1.
+DEBUG: Final[bool] = _env_bool('FLASK_DEBUG', False)
+HOST: Final[str] = os.environ.get('HOST', '127.0.0.1')
+PORT: Final[int] = _env_int('PORT', 7663)

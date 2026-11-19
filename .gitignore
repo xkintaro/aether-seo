@@ -40,3 +40,5 @@ renamerFinish/*
 
 .agent/*
 .agents/*
+.env
+*.log

@@ -1,3 +1,4 @@
+{% from 'macros.html' import ext_link, img_src %}
 <section id="media-section" class="mt-6 glass rounded-3xl p-6 scroll-mt-28">
     <div class="flex items-center gap-3 mb-6">
         <div class="w-10 h-10 rounded-lg bg-neon-green/20 flex items-center justify-center">
@@ -20,17 +21,17 @@
                 <span class="text-xs text-gray-500 font-normal normal-case">({{
                     data.results.media.images.total }})</span>
             </h3>
-            {% if data.results.media.images.total > 0 %}
+            {% if (data.results.media.images.total or 0) > 0 %}
             <div class="relative max-w-xs">
                 <input type="text" id="imagesSearchInput" placeholder="Search images..."
-                    oninput="filterTable('imagesTableBody', this.value)"
+                    data-filter-table="imagesTableBody" aria-label="Search images"
                     class="w-full bg-void/50 border border-white/10 rounded-lg px-3 py-1.5 text-sm text-gray-300 focus:outline-none focus:border-neon-cyan/50 pl-8 placeholder-gray-600">
                 <i class="fa-solid fa-search absolute left-2.5 top-2 text-gray-500 text-xs"></i>
             </div>
             {% endif %}
         </div>
 
-        {% if data.results.media.images.total > 0 %}
+        {% if (data.results.media.images.total or 0) > 0 %}
         <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
             <div
                 class="p-3 rounded-lg border {% if data.results.media.images.issues.missing_alt == 0 %}bg-status-success border-neon-green/30{% else %}bg-status-error border-neon-red/30{% endif %}">
@@ -69,48 +70,50 @@
                     <thead class="bg-void border-b border-white/10">
                         <tr class="text-gray-400 text-xs uppercase tracking-wider">
                             <th class="py-3 px-4 text-left font-medium w-14">Preview</th>
-                            <th class="py-3 px-4 text-left font-medium cursor-pointer hover:text-neon-cyan transition-colors"
-                                onclick="sortTable('imagesTable', 1, 'string')">
+                            <th class="py-3 px-4 text-left font-medium cursor-pointer hover:text-neon-cyan transition-colors" tabindex="0" data-sort-type="string">
                                 URL <i class="fa-solid fa-sort ml-1 opacity-50"></i>
                             </th>
-                            <th class="py-3 px-4 text-left font-medium w-20 cursor-pointer hover:text-neon-cyan transition-colors"
-                                onclick="sortTable('imagesTable', 2, 'string')">
+                            <th class="py-3 px-4 text-left font-medium w-20 cursor-pointer hover:text-neon-cyan transition-colors" tabindex="0" data-sort-type="string">
                                 Format <i class="fa-solid fa-sort ml-1 opacity-50"></i>
                             </th>
-                            <th class="py-3 px-4 text-left font-medium cursor-pointer hover:text-neon-cyan transition-colors"
-                                onclick="sortTable('imagesTable', 3, 'string')">
+                            <th class="py-3 px-4 text-left font-medium cursor-pointer hover:text-neon-cyan transition-colors" tabindex="0" data-sort-type="string">
                                 Alt Text <i class="fa-solid fa-sort ml-1 opacity-50"></i>
                             </th>
-                            <th class="py-3 px-4 text-left font-medium w-20 cursor-pointer hover:text-neon-cyan transition-colors"
-                                onclick="sortTable('imagesTable', 4, 'number')">
+                            <th class="py-3 px-4 text-left font-medium w-20 cursor-pointer hover:text-neon-cyan transition-colors" tabindex="0" data-sort-type="number">
                                 Status <i class="fa-solid fa-sort ml-1 opacity-50"></i>
                             </th>
-                            <th class="py-3 px-4 text-left font-medium w-24 cursor-pointer hover:text-neon-cyan transition-colors"
-                                onclick="sortTable('imagesTable', 5, 'number')">
+                            <th class="py-3 px-4 text-left font-medium w-24 cursor-pointer hover:text-neon-cyan transition-colors" tabindex="0" data-sort-type="number">
                                 Size <i class="fa-solid fa-sort ml-1 opacity-50"></i>
                             </th>
                             <th class="py-3 px-4 text-left font-medium w-28">Suggestions</th>
                         </tr>
                     </thead>
-                    <tbody id="imagesTableBody" class="divide-y divide-white/5 max-h-[400px] overflow-y-auto">
-                        {% for img in data.results.media.images.data %}
+                    <tbody id="imagesTableBody" class="divide-y divide-white/5">
+                        {% for img in data.results.media.images.data or [] %}
                         <tr class="hover:bg-white/5 transition-colors group">
                             <td class="py-2 px-4">
                                 <div
                                     class="w-10 h-10 rounded bg-void-dark border border-white/10 overflow-hidden flex items-center justify-center group-hover:border-neon-cyan/30 transition-colors">
-                                    <img src="{{ img.src_full }}" alt="Preview" class="w-full h-full object-cover"
-                                        loading="lazy"
-                                        onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
+                                    {#- Previews are loaded straight from the analyzed site: lazy so a
+                                        page with thousands of images doesn't fire thousands of requests,
+                                        and without a Referer so the report URL isn't leaked. -#}
+                                    {% set preview_src = img_src(img.src_full) %}
+                                    {% if preview_src %}
+                                    <img src="{{ preview_src }}" alt="Preview" class="w-full h-full object-cover"
+                                        width="40" height="40" loading="lazy" decoding="async"
+                                        referrerpolicy="no-referrer" data-fallback>
                                     <i class="fa-solid fa-image text-gray-600 hidden"></i>
+                                    {% else %}
+                                    <i class="fa-solid fa-image text-gray-600"></i>
+                                    {% endif %}
                                 </div>
                             </td>
                             <td class="py-2 px-4">
-                                <a href="{{ img.src_full }}" target="_blank"
-                                    class="text-xs font-mono text-gray-300 hover:text-neon-cyan truncate block max-w-xs"
-                                    title="{{ img.src }}">
-                                    {{ img.src[:50] }}{% if img.src|length > 50 %}...{% endif %}
+                                {% set img_label = img.src or '' %}
+                                {% call ext_link(img.src_full, 'text-xs font-mono text-gray-300 hover:text-neon-cyan truncate block max-w-xs', img_label) %}
+                                    {{ img_label[:50] }}{% if img_label|length > 50 %}...{% endif %}
                                     <i class="fa-solid fa-external-link-alt ml-1 text-[10px] opacity-50"></i>
-                                </a>
+                                {% endcall %}
                                 {% if img.has_dimensions %}
                                 <span
                                     class="text-[9px] px-1.5 py-0.5 rounded bg-void-lighter text-gray-500 border border-white/5 mt-1 inline-block">
@@ -118,7 +121,7 @@
                                 </span>
                                 {% endif %}
                             </td>
-                            <td class="py-2 px-4" data-value="{{ img.format|upper }}">
+                            <td class="py-2 px-4" data-value="{{ (img.format or '')|upper }}">
                                 <span
                                     class="text-[10px] px-2 py-1 rounded bg-void-lighter text-gray-300 border border-white/10 uppercase font-bold">
                                     {{ img.format }}
@@ -133,8 +136,8 @@
                                         class="fa-solid fa-circle-info"></i> Empty</span>
                                 {% else %}
                                 <span class="text-gray-300 text-xs truncate max-w-[120px] block"
-                                    title="{{ img.alt_text }}">{{ img.alt_text[:25] }}{% if
-                                    img.alt_text|length
+                                    title="{{ img.alt_text }}">{{ (img.alt_text or '')[:25] }}{% if
+                                    (img.alt_text or '')|length
                                     > 25
                                     %}...{% endif %}</span>
                                 {% endif %}
@@ -188,55 +191,51 @@
                 <span class="text-xs text-gray-500 font-normal normal-case">({{
                     data.results.media.videos.total }})</span>
             </h3>
-            {% if data.results.media.videos.total > 0 %}
+            {% if (data.results.media.videos.total or 0) > 0 %}
             <div class="relative max-w-xs">
                 <input type="text" id="videosSearchInput" placeholder="Search videos..."
-                    oninput="filterTable('videosTableBody', this.value)"
+                    data-filter-table="videosTableBody" aria-label="Search videos"
                     class="w-full bg-void/50 border border-white/10 rounded-lg px-3 py-1.5 text-sm text-gray-300 focus:outline-none focus:border-neon-purple/50 pl-8 placeholder-gray-600">
                 <i class="fa-solid fa-search absolute left-2.5 top-2 text-gray-500 text-xs"></i>
             </div>
             {% endif %}
         </div>
 
-        {% if data.results.media.videos.total > 0 %}
+        {% if (data.results.media.videos.total or 0) > 0 %}
         <div class="max-h-96 overflow-y-auto rounded-lg border border-white/10 bg-void-dark/30">
             <div class="overflow-x-auto">
                 <table class="w-full text-sm" id="videosTable">
                     <thead class="bg-void border-b border-white/10">
                         <tr class="text-gray-400 text-xs uppercase tracking-wider">
-                            <th class="py-3 px-4 text-left font-medium w-12"></th>
-                            <th class="py-3 px-4 text-left font-medium cursor-pointer hover:text-neon-cyan transition-colors"
-                                onclick="sortTable('videosTable', 1, 'string')">
+                            <th class="py-3 px-4 text-left font-medium w-12"><span class="sr-only">Type</span></th>
+                            <th class="py-3 px-4 text-left font-medium cursor-pointer hover:text-neon-cyan transition-colors" tabindex="0" data-sort-type="string">
                                 URL <i class="fa-solid fa-sort ml-1 opacity-50"></i>
                             </th>
-                            <th class="py-3 px-4 text-left font-medium w-20 cursor-pointer hover:text-neon-cyan transition-colors"
-                                onclick="sortTable('videosTable', 2, 'string')">
+                            <th class="py-3 px-4 text-left font-medium w-20 cursor-pointer hover:text-neon-cyan transition-colors" tabindex="0" data-sort-type="string">
                                 Format <i class="fa-solid fa-sort ml-1 opacity-50"></i>
                             </th>
-                            <th class="py-3 px-4 text-left font-medium cursor-pointer hover:text-neon-cyan transition-colors"
-                                onclick="sortTable('videosTable', 3, 'string')">
+                            <th class="py-3 px-4 text-left font-medium cursor-pointer hover:text-neon-cyan transition-colors" tabindex="0" data-sort-type="string">
                                 Type & Properties <i class="fa-solid fa-sort ml-1 opacity-50"></i>
                             </th>
-                            <th class="py-3 px-4 text-left font-medium w-20 cursor-pointer hover:text-neon-cyan transition-colors"
-                                onclick="sortTable('videosTable', 4, 'number')">
+                            <th class="py-3 px-4 text-left font-medium w-20 cursor-pointer hover:text-neon-cyan transition-colors" tabindex="0" data-sort-type="number">
                                 Status <i class="fa-solid fa-sort ml-1 opacity-50"></i>
                             </th>
-                            <th class="py-3 px-4 text-left font-medium w-24 cursor-pointer hover:text-neon-cyan transition-colors"
-                                onclick="sortTable('videosTable', 5, 'number')">
+                            <th class="py-3 px-4 text-left font-medium w-24 cursor-pointer hover:text-neon-cyan transition-colors" tabindex="0" data-sort-type="number">
                                 Size <i class="fa-solid fa-sort ml-1 opacity-50"></i>
                             </th>
                         </tr>
                     </thead>
                     <tbody id="videosTableBody" class="divide-y divide-white/5">
-                        {% for video in data.results.media.videos.data %}
+                        {% for video in data.results.media.videos.data or [] %}
                         <tr class="hover:bg-white/5 transition-colors group">
                             <td class="py-2 px-4">
                                 <div
                                     class="w-10 h-10 rounded-lg bg-void-dark border border-white/10 flex items-center justify-center group-hover:border-neon-purple/30 transition-colors">
+                                    {% set video_src = video.src or '' %}
                                     {% if video.type == 'embed' %}
-                                    {% if 'youtube' in video.src or 'youtu.be' in video.src %}
+                                    {% if 'youtube' in video_src or 'youtu.be' in video_src %}
                                     <i class="fa-brands fa-youtube text-red-500 text-lg"></i>
-                                    {% elif 'vimeo' in video.src %}
+                                    {% elif 'vimeo' in video_src %}
                                     <i class="fa-brands fa-vimeo text-blue-400 text-lg"></i>
                                     {% else %}
                                     <i class="fa-solid fa-circle-play text-gray-400 text-lg"></i>
@@ -252,17 +251,15 @@
                                     video.title
                                     }}</p>
                                 {% endif %}
-                                <a href="{{ video.src_full or video.src }}" target="_blank"
-                                    class="text-xs font-mono text-gray-300 hover:text-neon-cyan truncate block max-w-xs"
-                                    title="{{ video.src }}">
-                                    {{ video.src[:60] }}{% if video.src|length > 60 %}...{% endif %}
+                                {% call ext_link(video.src_full or video.src, 'text-xs font-mono text-gray-300 hover:text-neon-cyan truncate block max-w-xs', video_src) %}
+                                    {{ video_src[:60] }}{% if video_src|length > 60 %}...{% endif %}
                                     <i class="fa-solid fa-external-link-alt ml-1 text-[10px] opacity-50"></i>
-                                </a>
+                                {% endcall %}
                             </td>
-                            <td class="py-2 px-4" data-value="{{ video.format|upper }}">
+                            <td class="py-2 px-4" data-value="{{ (video.format or '')|upper }}">
                                 <span
                                     class="text-[10px] px-2 py-1 rounded bg-void-lighter text-gray-300 border border-white/10 uppercase font-bold">
-                                    {{ video.format|upper }}
+                                    {{ (video.format or '')|upper }}
                                 </span>
                             </td>
                             <td class="py-2 px-4">
@@ -289,7 +286,7 @@
                             <td class="py-2 px-4" data-value="{{ video.status_code or 0 }}">
                                 {% if video.status_code %}
                                 <span class="text-xs px-2 py-0.5 rounded border
-                                        {% if video.status_code >= 200 and video.status_code < 300 %}bg-neon-green/10 text-neon-green border-neon-green/20
+                                        {% if 200 <= video.status_code < 300 %}bg-neon-green/10 text-neon-green border-neon-green/20
                                         {% else %}bg-neon-red/10 text-neon-red border-neon-red/20{% endif %}">
                                     {{ video.status_code }}
                                 </span>

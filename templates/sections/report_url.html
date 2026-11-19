@@ -23,7 +23,7 @@
                     {% else %}
                     <div class="h-1 w-24 bg-gray-800 rounded-full overflow-hidden mt-1.5">
                         <div class="h-full bg-neon-purple"
-                            style="width: {{ (data.results.url.depth.level / 5) * 100 }}%"></div>
+                            style="width: {{ [((data.results.url.depth.level or 0) / 5) * 100, 100]|min }}%"></div>
                     </div>
                     {% endif %}
                 </div>
@@ -93,7 +93,7 @@
                     <h4 class="text-sm font-bold text-gray-200">URL Length</h4>
                     <div class="h-1 w-24 bg-gray-800 rounded-full overflow-hidden mt-1.5">
                         <div class="h-full {% if data.results.url.length.status == 'success' %}bg-neon-green{% else %}bg-neon-amber{% endif %}"
-                            style="width: {{ (data.results.url.length.length / 100) * 100 }}%">
+                            style="width: {{ [data.results.url.length.length or 0, 100]|min }}%">
                         </div>
                     </div>
                 </div>

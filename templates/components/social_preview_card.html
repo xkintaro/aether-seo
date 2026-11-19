@@ -1,3 +1,8 @@
+{% from 'macros.html' import img_src %}
+{%- set _og_tags = data.results.meta.og_tags.tags if data.results.meta.og_tags.tags is mapping else {} -%}
+{%- set _tw_tags = data.results.meta.twitter_tags.tags if data.results.meta.twitter_tags.tags is mapping else {} -%}
+{%- set _title = (data.results.meta.title or {}).content -%}
+{%- set _desc = (data.results.meta.description or {}).content -%}
 <section class="mt-6 glass rounded-2xl p-6">
     <div class="flex items-center gap-3 mb-6">
         <div class="w-10 h-10 rounded-lg bg-neon-pink/20 flex items-center justify-center">
@@ -20,15 +25,21 @@
                 {% endif %}
             </div>
             <div class="rounded-2xl overflow-hidden border border-gray-700 bg-black">
-                {% set og_image = data.results.meta.og_tags.tags.get('image', '') %}
-                {% set og_title = data.results.meta.og_tags.tags.get('title', '') %}
-                {% set og_description = data.results.meta.og_tags.tags.get('description', '') %}
-                {% set og_url = data.results.meta.og_tags.tags.get('url', '') %}
+                {% set og_image = _og_tags.get('image', '') %}
+                {% set og_title = _og_tags.get('title', '') %}
+                {% set og_description = _og_tags.get('description', '') %}
+                {% set og_url = _og_tags.get('url', '') %}
 
-                {% if og_image and og_image.startswith('http') %}
+                {% set preview_src = img_src(og_image) %}
+                {% if preview_src %}
                 <div class="aspect-[1.91/1] bg-void overflow-hidden">
-                    <img src="{{ og_image }}" alt="OG Image" class="w-full h-full object-cover"
-                        onerror="this.parentElement.innerHTML='<div class=\'w-full h-full flex items-center justify-center bg-void-lighter\'><i class=\'fa-solid fa-image text-4xl text-gray-600\'></i></div>'">
+                    <img src="{{ preview_src }}" alt="OG Image" class="w-full h-full object-cover" loading="lazy"
+                        decoding="async" referrerpolicy="no-referrer" data-fallback>
+                    <div class="hidden w-full h-full">
+                        <div class="w-full h-full flex items-center justify-center bg-void-lighter">
+                            <i class="fa-solid fa-image text-4xl text-gray-600"></i>
+                        </div>
+                    </div>
                 </div>
                 {% else %}
                 <div class="aspect-[1.91/1] bg-void-lighter flex items-center justify-center">
@@ -37,16 +48,15 @@
                 {% endif %}
                 <div class="p-3">
                     <p class="font-bold text-white text-sm leading-tight mb-1 line-clamp-2">
-                        {{ og_title if og_title else data.results.meta.title.content | default('No Title', true) }}
+                        {{ og_title if og_title else _title | default('No Title', true) }}
                     </p>
                     <p class="text-sm text-gray-500 line-clamp-2 mb-1">
-                        {{ og_description if og_description else data.results.meta.description.content | default('No
-                        Description', true) }}
+                        {{ og_description if og_description else _desc | default('No Description', true) }}
                     </p>
                     <p class="text-sm text-gray-500 flex items-center gap-1">
                         <i class="fa-solid fa-link text-[10px]"></i>
                         {% if og_url %}
-                        {{ og_url | replace('https://', '') | replace('http://', '') }}
+                        {{ og_url | string | replace('https://', '') | replace('http://', '') }}
                         {% else %}
                         <span class="text-neon-red/70">{{ domain }} (og:url missing)</span>
                         {% endif %}
@@ -56,7 +66,7 @@
             <div class="mt-3 grid grid-cols-6 gap-2">
                 {% set og_essential = ['title', 'description', 'image', 'url', 'type', 'site_name'] %}
                 {% for tag in og_essential %}
-                {% set tag_value = data.results.meta.og_tags.tags.get(tag, '') %}
+                {% set tag_value = _og_tags.get(tag, '') %}
                 <div class="text-center p-2 rounded-lg 
                     {% if tag_value %}bg-neon-green/10 border border-neon-green/30
                     {% else %}bg-neon-red/10 border border-neon-red/30{% endif %}">
@@ -80,17 +90,23 @@
                 {% endif %}
             </div>
             <div class="rounded-2xl overflow-hidden border border-gray-700 bg-black">
-                {% set tw_card = data.results.meta.twitter_tags.tags.get('card', '') %}
-                {% set tw_image = data.results.meta.twitter_tags.tags.get('image', '') %}
-                {% set tw_title = data.results.meta.twitter_tags.tags.get('title', '') %}
-                {% set tw_description = data.results.meta.twitter_tags.tags.get('description', '') %}
-                {% set tw_url = data.results.meta.twitter_tags.tags.get('url', '') %}
-                {% set display_image = tw_image if tw_image and tw_image.startswith('http') else og_image %}
+                {% set tw_card = _tw_tags.get('card', '') %}
+                {% set tw_image = _tw_tags.get('image', '') %}
+                {% set tw_title = _tw_tags.get('title', '') %}
+                {% set tw_description = _tw_tags.get('description', '') %}
+                {% set tw_url = _tw_tags.get('url', '') %}
+                {% set display_image = tw_image if img_src(tw_image) else og_image %}
 
-                {% if display_image and display_image.startswith('http') %}
+                {% set preview_src = img_src(display_image) %}
+                {% if preview_src %}
                 <div class="aspect-[1.91/1] bg-void overflow-hidden">
-                    <img src="{{ display_image }}" alt="Twitter Image" class="w-full h-full object-cover"
-                        onerror="this.parentElement.innerHTML='<div class=\'w-full h-full flex items-center justify-center bg-void-lighter\'><i class=\'fa-solid fa-image text-4xl text-gray-600\'></i></div>'">
+                    <img src="{{ preview_src }}" alt="Twitter Image" class="w-full h-full object-cover" loading="lazy"
+                        decoding="async" referrerpolicy="no-referrer" data-fallback>
+                    <div class="hidden w-full h-full">
+                        <div class="w-full h-full flex items-center justify-center bg-void-lighter">
+                            <i class="fa-solid fa-image text-4xl text-gray-600"></i>
+                        </div>
+                    </div>
                 </div>
                 {% else %}
                 <div class="aspect-[1.91/1] bg-void-lighter flex items-center justify-center">
@@ -99,19 +115,18 @@
                 {% endif %}
                 <div class="p-3">
                     <p class="font-bold text-white text-sm leading-tight mb-1 line-clamp-2">
-                        {{ tw_title if tw_title else (og_title if og_title else data.results.meta.title.content |
-                        default('No Title', true)) }}
+                        {{ tw_title if tw_title else (og_title if og_title else _title | default('No Title', true)) }}
                     </p>
                     <p class="text-sm text-gray-500 line-clamp-2 mb-1">
                         {{ tw_description if tw_description else (og_description if og_description else
-                        data.results.meta.description.content | default('No Description', true)) }}
+                        _desc | default('No Description', true)) }}
                     </p>
                     <p class="text-sm text-gray-500 flex items-center gap-1">
                         <i class="fa-solid fa-link text-[10px]"></i>
                         {% if tw_url %}
-                        {{ tw_url | replace('https://', '') | replace('http://', '') }}
+                        {{ tw_url | string | replace('https://', '') | replace('http://', '') }}
                         {% elif og_url %}
-                        {{ og_url | replace('https://', '') | replace('http://', '') }}
+                        {{ og_url | string | replace('https://', '') | replace('http://', '') }}
                         {% else %}
                         <span class="text-neon-red/70">{{ domain }} (twitter:url missing)</span>
                         {% endif %}
@@ -121,7 +136,7 @@
             <div class="mt-3 grid grid-cols-6 gap-2">
                 {% set twitter_essential = ['card', 'site', 'title', 'description', 'image', 'url'] %}
                 {% for tag in twitter_essential %}
-                {% set tw_tag_value = data.results.meta.twitter_tags.tags.get(tag, '') %}
+                {% set tw_tag_value = _tw_tags.get(tag, '') %}
                 <div class="text-center p-2 rounded-lg 
                     {% if tw_tag_value %}bg-neon-green/10 border border-neon-green/30
                     {% else %}bg-neon-red/10 border border-neon-red/30{% endif %}">

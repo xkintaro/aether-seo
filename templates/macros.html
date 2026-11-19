@@ -93,3 +93,47 @@
                 {{ format }}
             </span>
             {% endmacro %}
+
+{#- ------------------------------------------------------------------
+    URL safety helpers. Every URL shown in the report comes from the
+    analyzed (untrusted) page, so only http(s) URLs may become clickable
+    links and only http(s)/data:image URLs may be used as <img> sources.
+    Anything else (javascript:, data:text/html, vbscript:, leading control
+    characters, ...) is rendered as plain text instead.
+------------------------------------------------------------------- -#}
+{%- macro http_url(u) -%}
+{%- if u is string and (u[:7]|lower == 'http://' or u[:8]|lower == 'https://') -%}{{ u }}{%- endif -%}
+{%- endmacro -%}
+
+{%- macro img_src(u) -%}
+{%- if u is string and (u[:7]|lower == 'http://' or u[:8]|lower == 'https://' or u[:11]|lower == 'data:image/') -%}{{ u }}{%- endif -%}
+{%- endmacro -%}
+
+{#- External link that opens in a new tab without leaking window.opener or
+    the report URL (Referer). Falls back to a <span> for non-http(s) URLs.
+    Usage: {% call ext_link(url, 'classes', title) %}text{% endcall %} -#}
+{%- macro ext_link(u, cls='', title=none) -%}
+{%- set href = http_url(u) -%}
+{%- if href -%}
+<a href="{{ href }}" target="_blank" rel="noopener noreferrer nofollow" referrerpolicy="no-referrer" class="{{ cls }}"{% if title %} title="{{ title }}"{% endif %}>{{ caller() }}</a>
+{%- else -%}
+<span class="{{ cls }}"{% if title %} title="{{ title }}"{% endif %}>{{ caller() }}</span>
+{%- endif -%}
+{%- endmacro -%}
+
+{#- Placeholder card rendered when an analyzer failed (returned {'error': ...})
+    or its data is missing, so the rest of the report still renders. -#}
+{%- macro unavailable(section_id, title, icon, result=none, extra_class='') -%}
+<section id="{{ section_id }}" class="glass rounded-3xl p-6 scroll-mt-28 {{ extra_class }}">
+    <div class="flex items-center gap-3 mb-6">
+        <div class="w-10 h-10 rounded-lg bg-neon-red/20 flex items-center justify-center">
+            <i class="fa-solid {{ icon }} text-neon-red"></i>
+        </div>
+        <h2 class="text-xl font-bold">{{ title }}</h2>
+    </div>
+    <div class="p-4 rounded-lg bg-neon-red/10 border border-neon-red/30 text-neon-red text-sm break-words">
+        <i class="fa-solid fa-circle-exclamation mr-2"></i>
+        This analysis could not be performed{% if result is mapping and result.error %}: {{ result.error }}{% endif %}
+    </div>
+</section>
+{%- endmacro -%}

@@ -12,8 +12,10 @@ from analyzers import (
     AccessibilityAnalyzer
 )
 from analyzers.element_cache import ElementCache
-from analyzers.utils import create_session, clean_text, get_tokens
-from config import ECO_MODE, ECO_DELAY, META_TITLE_MIN, META_TITLE_MAX, META_DESCRIPTION_MIN, META_DESCRIPTION_MAX, PARALLEL_ANALYZER_WORKERS
+from analyzers.utils import create_session, clean_text, get_tokens, is_private_host
+from urllib.parse import urlparse
+from config import ALLOW_PRIVATE_TARGETS, ECO_MODE, ECO_DELAY, META_TITLE_MIN, META_TITLE_MAX, META_DESCRIPTION_MIN, META_DESCRIPTION_MAX, PARALLEL_ANALYZER_WORKERS
+import threading
 import time
 from difflib import SequenceMatcher
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -23,7 +25,29 @@ class SEOAnalyzer:
         self.url = url
         self.results = {}
         self.errors = []
-        self.session = create_session()
+        # The target itself may be a local/private site only if explicitly allowed;
+        # sub-requests triggered by the page can never reach other internal addresses.
+        host = (urlparse(url).hostname or '').lower().rstrip('.')
+        self.target_is_private = is_private_host(host)
+        self._allowed_private_hosts = (host,) if (self.target_is_private and ALLOW_PRIVATE_TARGETS) else ()
+        self._sessions = []
+        self._sessions_lock = threading.Lock()
+        self.session = self._new_session()
+
+    def _new_session(self):
+        session = create_session(allowed_private_hosts=self._allowed_private_hosts)
+        with self._sessions_lock:
+            self._sessions.append(session)
+        return session
+
+    def _close_sessions(self):
+        with self._sessions_lock:
+            sessions, self._sessions = self._sessions, []
+        for session in sessions:
+            try:
+                session.close()
+            except Exception:
+                pass
 
     def analyze(self, progress_callback=None) -> dict:
         def emit(msg):
@@ -32,11 +56,26 @@ class SEOAnalyzer:
                 if ECO_MODE:
                     time.sleep(ECO_DELAY)
 
+        # Every call is a fresh analysis: never carry results over from a previous run.
+        self.results = {}
+        self.errors = []
+        if self.session is None:
+            self.session = self._new_session()
+        try:
+            return self._analyze(emit)
+        finally:
+            # Release the connection pools of every session this run opened.
+            self._close_sessions()
+            self.session = None
+
+    def _analyze(self, emit) -> dict:
         emit("Establishing connection and analyzing DOM structure...")
         parser = DocumentParser(self.url, session=self.session)
         doc_result = parser.fetch()
         self.results['document'] = {
             'url': doc_result['url'],
+            'final_url': doc_result['final_url'],
+            'redirected': doc_result['redirected'],
             'base_url': doc_result['base_url'],
             'domain': doc_result['domain'],
             'status_code': doc_result['status_code'],
@@ -64,22 +103,35 @@ class SEOAnalyzer:
         emit("Analysis complete! Generating report...")
         return self._build_response(success=True)
 
+    def _ssl_analyzer(self, doc_result):
+        # Check the URL that was finally served (an http:// URL often redirects to https://).
+        return SSLAnalyzer(doc_result['final_url'], allowed_private_hosts=self._allowed_private_hosts)
+
     def _run_analyzer(self, name, analyzer_fn):
         try:
-            return name, analyzer_fn(), None
+            result = analyzer_fn()
+            if not isinstance(result, dict):
+                raise TypeError(f'unexpected result type {type(result).__name__}')
+            return name, result, None
         except Exception as e:
-            return name, {'error': str(e)}, f'{name} analysis error: {str(e)}'
+            # 'failed' lets the scoring tell "analysis crashed" apart from "no issues".
+            return name, {'error': str(e), 'failed': True}, f'{name} analysis error: {str(e)}'
+
+    def _failed(self, name) -> bool:
+        result = self.results.get(name)
+        return not isinstance(result, dict) or bool(result.get('failed'))
 
     def _run_sequential(self, emit, soup, base_url, domain, doc_result):
         cached_elements = ElementCache(soup)
+        page_url = doc_result.get('final_url') or doc_result['url']
         analyzers = [
             ("Scanning meta tags and SEO signatures...", 'meta', lambda: MetaAnalyzer(soup).analyze()),
-            ("Examining hierarchical structure and headings...", 'structure', lambda: StructureAnalyzer(soup).analyze()),
-            ("Performing image and media analysis (This may take some time)...", 'media', lambda: MediaAnalyzer(soup, base_url, session=create_session(), cached_elements=cached_elements).analyze()),
-            ("Checking network topology and link health...", 'network', lambda: NetworkAnalyzer(soup, base_url, domain, session=create_session(), cached_elements=cached_elements).analyze()),
-            ("Verifying SSL certificate and security protocols...", 'ssl', lambda: SSLAnalyzer(doc_result['url']).analyze()),
-            ("Scanning bot directives and sitemap...", 'sitemap_robots', lambda: SitemapRobotAnalyzer(base_url, session=create_session()).analyze()),
-            ("Checking international targeting (Hreflang)...", 'hreflang', lambda: HreflangAnalyzer(soup, base_url, session=create_session()).analyze()),
+            ("Examining hierarchical structure and headings...", 'structure', lambda: StructureAnalyzer(soup, cached_elements=cached_elements).analyze()),
+            ("Performing image and media analysis (This may take some time)...", 'media', lambda: MediaAnalyzer(soup, base_url, session=self._new_session(), cached_elements=cached_elements, page_url=page_url).analyze()),
+            ("Checking network topology and link health...", 'network', lambda: NetworkAnalyzer(soup, base_url, domain, session=self._new_session(), cached_elements=cached_elements, page_url=page_url).analyze()),
+            ("Verifying SSL certificate and security protocols...", 'ssl', lambda: self._ssl_analyzer(doc_result).analyze()),
+            ("Scanning bot directives and sitemap...", 'sitemap_robots', lambda: SitemapRobotAnalyzer(base_url, session=self._new_session()).analyze()),
+            ("Checking international targeting (Hreflang)...", 'hreflang', lambda: HreflangAnalyzer(soup, base_url, session=self._new_session(), page_url=page_url).analyze()),
             ("Analyzing content quality and keywords...", 'content', lambda: ContentAnalyzer(soup, doc_result['html'], cached_elements=cached_elements).analyze()),
             ("Checking accessibility (A11y) standards...", 'accessibility', lambda: AccessibilityAnalyzer(soup, base_url, cached_elements=cached_elements.as_dict()).analyze()),
             ("Examining URL structure and semantic integrity...", 'url', lambda: URLAnalyzer(self.url).analyze()),
@@ -94,19 +146,20 @@ class SEOAnalyzer:
     def _run_parallel(self, emit, soup, base_url, domain, doc_result):
         emit("Starting all analyses in parallel...")
         cached_elements = ElementCache(soup)
+        page_url = doc_result.get('final_url') or doc_result['url']
 
         independent_analyzers = {
-            'ssl': lambda: SSLAnalyzer(doc_result['url']).analyze(),
-            'sitemap_robots': lambda: SitemapRobotAnalyzer(base_url, session=create_session()).analyze(),
+            'ssl': lambda: self._ssl_analyzer(doc_result).analyze(),
+            'sitemap_robots': lambda: SitemapRobotAnalyzer(base_url, session=self._new_session()).analyze(),
             'url': lambda: URLAnalyzer(self.url).analyze(),
         }
 
         soup_analyzers = {
             'meta': lambda: MetaAnalyzer(soup).analyze(),
-            'structure': lambda: StructureAnalyzer(soup).analyze(),
-            'media': lambda: MediaAnalyzer(soup, base_url, session=create_session(), cached_elements=cached_elements).analyze(),
-            'network': lambda: NetworkAnalyzer(soup, base_url, domain, session=create_session(), cached_elements=cached_elements).analyze(),
-            'hreflang': lambda: HreflangAnalyzer(soup, base_url, session=create_session()).analyze(),
+            'structure': lambda: StructureAnalyzer(soup, cached_elements=cached_elements).analyze(),
+            'media': lambda: MediaAnalyzer(soup, base_url, session=self._new_session(), cached_elements=cached_elements, page_url=page_url).analyze(),
+            'network': lambda: NetworkAnalyzer(soup, base_url, domain, session=self._new_session(), cached_elements=cached_elements, page_url=page_url).analyze(),
+            'hreflang': lambda: HreflangAnalyzer(soup, base_url, session=self._new_session(), page_url=page_url).analyze(),
             'content': lambda: ContentAnalyzer(soup, doc_result['html'], cached_elements=cached_elements).analyze(),
             'accessibility': lambda: AccessibilityAnalyzer(soup, base_url, cached_elements=cached_elements.as_dict()).analyze(),
         }
@@ -150,6 +203,8 @@ class SEOAnalyzer:
         total_score += breakdown['technical']['score'] * 0.25
         total_score += breakdown['performance']['score'] * 0.20
         total_score += breakdown['accessibility']['score'] * 0.20
+        # Grade from the displayed (truncated) value so "89" can never show grade A.
+        total_score = int(max(0, min(100, total_score)))
 
         if total_score >= 90:
             grade, grade_color = 'A', 'success'
@@ -163,9 +218,9 @@ class SEOAnalyzer:
             grade, grade_color = 'F', 'error'
 
         return {
-            'total': int(total_score),
+            'total': total_score,
             'max': 100,
-            'percentage': int(total_score),
+            'percentage': total_score,
             'grade': grade,
             'grade_color': grade_color,
             'breakdown': breakdown,
@@ -187,9 +242,10 @@ class SEOAnalyzer:
         elif title_data.get('exists'):
             length = title_data.get('length', 0)
             if length < META_TITLE_MIN:
-                closeness = max(0, length / META_TITLE_MIN)
+                closeness = length / META_TITLE_MIN
             else:
-                closeness = max(0, 1 - (length - META_TITLE_MAX) / META_TITLE_MAX)
+                closeness = 1 - (length - META_TITLE_MAX) / META_TITLE_MAX
+            closeness = max(0.0, min(1.0, closeness))
             partial = int(10 + closeness * 14)
             on_page_score += partial
             on_page_details.append({'label': 'Title Length', 'value': f'{length} chars', 'impact': f'+{partial} Pts', 'status': 'warning'})
@@ -204,16 +260,17 @@ class SEOAnalyzer:
         elif desc_data.get('exists'):
             length = desc_data.get('length', 0)
             if length < META_DESCRIPTION_MIN:
-                closeness = max(0, length / META_DESCRIPTION_MIN)
+                closeness = length / META_DESCRIPTION_MIN
             else:
-                closeness = max(0, 1 - (length - META_DESCRIPTION_MAX) / META_DESCRIPTION_MAX)
+                closeness = 1 - (length - META_DESCRIPTION_MAX) / META_DESCRIPTION_MAX
+            closeness = max(0.0, min(1.0, closeness))
             partial = int(10 + closeness * 14)
             on_page_score += partial
             on_page_details.append({'label': 'Description Length', 'value': f'{length} chars', 'impact': f'+{partial} Pts', 'status': 'warning'})
         else:
             on_page_details.append({'label': 'Description', 'value': 'Missing', 'impact': '-25 Loss', 'status': 'error'})
 
-        rel_score = relevance.get('score', 0)
+        rel_score = relevance.get('score') or 0
         rel_points = int(rel_score * 20 / 100)
         on_page_score += rel_points
         if rel_score > 60:
@@ -253,8 +310,8 @@ class SEOAnalyzer:
             on_page_score = max(0, on_page_score - penalty)
             on_page_details.append({'label': 'Deprecated Tags', 'value': f"{dep_count} count", 'impact': f"-{penalty} Pts", 'status': 'error'})
 
-        word_count = content.get('word_count', {}).get('total', 0)
-        text_ratio = content.get('text_html_ratio', {}).get('percentage', 0)
+        word_count = (content.get('word_count') or {}).get('total') or 0
+        text_ratio = (content.get('text_html_ratio') or {}).get('percentage') or 0
         content_bonus = 0
         if word_count >= 1000:
             content_bonus += 5
@@ -285,16 +342,23 @@ class SEOAnalyzer:
             tech_score += 25
             tech_details.append({'label': 'SSL Certificate', 'value': 'Valid', 'impact': '+25 Pts', 'status': 'success'})
         elif ssl_status == 'warning':
-            days = ssl.get('days_remaining', 0)
-            partial = 15 if days and days > 7 else 8
+            days = ssl.get('days_remaining')
+            partial = 15 if days is not None and days > 7 else 8
             tech_score += partial
-            tech_details.append({'label': 'SSL Certificate', 'value': f'{days} days left', 'impact': f'+{partial} Pts', 'status': 'warning'})
+            value = f'{days} days left' if days is not None else 'Expiry unknown'
+            tech_details.append({'label': 'SSL Certificate', 'value': value, 'impact': f'+{partial} Pts', 'status': 'warning'})
         else:
-            tech_details.append({'label': 'SSL Certificate', 'value': 'Invalid', 'impact': '-25 Loss', 'status': 'error'})
+            final_url = self.results.get('document', {}).get('final_url') or self.url
+            value = 'No HTTPS' if urlparse(final_url).scheme != 'https' else 'Invalid'
+            tech_details.append({'label': 'SSL Certificate', 'value': value, 'impact': '-25 Loss', 'status': 'error'})
 
-        total_links = network.get('links', {}).get('total', 1)
-        broken = network.get('links', {}).get('total_broken', 0)
-        if broken == 0:
+        links_data = network.get('links') or {}
+        total_links = links_data.get('total') or 0
+        broken = links_data.get('total_broken') or 0
+        if self._failed('network') or not links_data:
+            # A crashed link check must not be rewarded as "no broken links".
+            tech_details.append({'label': 'Broken Links', 'value': 'Not analyzed', 'impact': '+0 Pts', 'status': 'warning'})
+        elif broken == 0:
             tech_score += 25
             tech_details.append({'label': 'Broken Links', 'value': 'None', 'impact': '+25 Pts', 'status': 'success'})
         else:
@@ -319,8 +383,9 @@ class SEOAnalyzer:
             tech_details.append({'label': 'URL Structure', 'value': f'{url_checks}/4 checks', 'impact': f'+{url_points} Pts', 'status': 'error'})
 
         rs_points = 0
-        if sr.get('robots', {}).get('exists'): rs_points += 7.5
-        if sr.get('sitemap', {}).get('status') != 'error': rs_points += 7.5
+        if (sr.get('robots') or {}).get('exists'): rs_points += 7.5
+        sitemap_status = (sr.get('sitemap') or {}).get('status')
+        if sitemap_status and sitemap_status != 'error': rs_points += 7.5
         tech_score += int(rs_points)
         if rs_points == 15:
             tech_details.append({'label': 'Robots & Sitemap', 'value': 'Exists', 'impact': '+15 Pts', 'status': 'success'})
@@ -329,7 +394,9 @@ class SEOAnalyzer:
         else:
             tech_details.append({'label': 'Robots & Sitemap', 'value': 'Missing', 'impact': '-15 Loss', 'status': 'error'})
 
-        if not network.get('mixed_content', {}).get('has_mixed', False):
+        if self._failed('network') or 'mixed_content' not in network:
+            tech_details.append({'label': 'Mixed Content', 'value': 'Not analyzed', 'impact': '+0 Pts', 'status': 'warning'})
+        elif not network.get('mixed_content', {}).get('has_mixed', False):
             tech_score += 15
             tech_details.append({'label': 'Mixed Content', 'value': 'Clean', 'impact': '+15 Pts', 'status': 'success'})
         else:
@@ -349,7 +416,9 @@ class SEOAnalyzer:
         network = self.results.get('network', {})
         doc = self.results.get('document', {})
 
-        resp_time = doc.get('response_time', 1.0)
+        resp_time = doc.get('response_time')
+        if resp_time is None:
+            resp_time = 1.0
         if resp_time < 0.3:
             resp_points = 40
             resp_status = 'success'
@@ -398,9 +467,9 @@ class SEOAnalyzer:
             legacy_format = issues.get('legacy_format', 0)
             needs_lazy = issues.get('needs_lazy_load', 0)
             has_lazy = issues.get('has_lazy_load', 0)
-            alt_ratio = 1 - (missing_alt / img_total)
-            format_ratio = 1 - (legacy_format / img_total)
-            lazy_ratio = 1 if needs_lazy == 0 else (has_lazy / max(needs_lazy, 1))
+            alt_ratio = max(0.0, 1 - (missing_alt / img_total))
+            format_ratio = max(0.0, 1 - (legacy_format / img_total))
+            lazy_ratio = 1 if needs_lazy == 0 else min(1.0, has_lazy / needs_lazy)
             img_quality = (alt_ratio * 0.5 + format_ratio * 0.3 + lazy_ratio * 0.2)
             img_points = int(img_quality * 30)
             if img_points >= 25:
@@ -409,6 +478,9 @@ class SEOAnalyzer:
                 img_status = 'warning'
             else:
                 img_status = 'error'
+        elif self._failed('media'):
+            img_points = 0
+            img_status = 'warning'
         else:
             img_points = 30
             img_status = 'success'
@@ -423,7 +495,10 @@ class SEOAnalyzer:
 
     def _score_accessibility(self) -> dict:
         a11y = self.results.get('accessibility', {})
-        a11y_raw_score = a11y.get('score', 0)
+        try:
+            a11y_raw_score = max(0.0, min(100.0, float(a11y.get('score') or 0)))
+        except (TypeError, ValueError):
+            a11y_raw_score = 0
         a11y_details = []
         if a11y_raw_score >= 90:
              a11y_details.append({'label': 'Overall Accessibility', 'value': 'Excellent', 'impact': f"{int(a11y_raw_score)}/100", 'status': 'success'})
@@ -433,7 +508,7 @@ class SEOAnalyzer:
              a11y_details.append({'label': 'Overall Accessibility', 'value': 'Fair', 'impact': f"{int(a11y_raw_score)}/100", 'status': 'warning'})
         else:
              a11y_details.append({'label': 'Overall Accessibility', 'value': 'Poor', 'impact': f"{int(a11y_raw_score)}/100", 'status': 'error'})
-        issues_count = len(a11y.get('issues', []))
+        issues_count = len(a11y.get('issues') or [])
         if issues_count > 0:
             a11y_details.append({'label': 'Critical Issues', 'value': f"{issues_count} count", 'impact': 'Negative', 'status': 'error'})
         return {
@@ -445,13 +520,12 @@ class SEOAnalyzer:
     def _check_relevance(self) -> dict:
         meta = self.results.get('meta', {})
         structure = self.results.get('structure', {})
-        title = meta.get('title', {}).get('content', '')
+        title = (meta.get('title') or {}).get('content') or ''
         h1_text = ''
-        if structure.get('headings'):
-            for h in structure.get('headings'):
-                if h['level'] == 1:
-                    h1_text = h['text']
-                    break
+        for h in structure.get('headings') or []:
+            if isinstance(h, dict) and h.get('level') == 1 and h.get('text'):
+                h1_text = h['text']
+                break
         if not title or not h1_text:
             return {
                 'score': 0,
@@ -567,14 +641,15 @@ class SEOAnalyzer:
                 'severity': 'error',
                 'message': f'{missing_alt} images missing alt tag'
             })
-        empty_alt = images.get('empty_alt', 0)
+        # The count lives under images.issues; images.empty_alt never existed.
+        empty_alt = images.get('issues', {}).get('empty_alt', images.get('empty_alt', 0))
         if empty_alt > 0:
             critical.append({
                 'category': 'Images',
                 'severity': 'warning',
                 'message': f'{empty_alt} images have empty alt tags (Decorative)'
             })
-        if not media.get('favicon', {}).get('exists'):
+        if not self._failed('media') and not media.get('favicon', {}).get('exists'):
             critical.append({
                 'category': 'Images',
                 'severity': 'warning',
@@ -602,7 +677,7 @@ class SEOAnalyzer:
                 'message': ssl.get('message', 'SSL certificate will expire soon')
             })
         sr = self.results.get('sitemap_robots', {})
-        if not sr.get('robots', {}).get('exists'):
+        if not self._failed('sitemap_robots') and not sr.get('robots', {}).get('exists'):
             critical.append({
                 'category': 'Files',
                 'severity': 'warning',

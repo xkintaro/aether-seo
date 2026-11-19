@@ -1,6 +1,7 @@
 {% extends "base.html" %}
+{% from 'macros.html' import unavailable %}
 
-{% block title %}Aether SEO - {{ domain }}{% endblock %}
+{% block title %}{{ app_title }} - {{ domain }}{% endblock %}
 
 {% block content %}
 <div class="min-h-screen flex flex-col">
@@ -16,8 +17,9 @@
                 <div class="hidden sm:flex items-center gap-2 glass rounded-lg px-4 py-2">
                     <i class="fa-solid fa-globe text-neon-cyan"></i>
                     <span class="font-mono text-sm text-gray-300">{{ domain }}</span>
-                    <button onclick="copyToClipboard('https://{{ domain }}', this)"
-                        class="text-gray-500 hover:text-neon-cyan transition-colors ml-1" title="Copy URL">
+                    <button type="button" data-copy="{{ ((data.results or {}).document or {}).final_url or url or ('https://' ~ domain) }}"
+                        class="text-gray-500 hover:text-neon-cyan transition-colors ml-1" title="Copy URL"
+                        aria-label="Copy URL">
                         <i class="fa-solid fa-copy text-xs"></i>
                     </button>
                 </div>
@@ -30,7 +32,7 @@
         <div class="glass rounded-3xl p-8 border border-neon-red/30 bg-neon-red/5 text-center">
             <i class="fa-solid fa-circle-exclamation text-5xl text-neon-red mb-4"></i>
             <h2 class="text-2xl font-bold mb-2">Analysis Failed</h2>
-            <p class="text-gray-400">{{ data.results.document.error }}</p>
+            <p class="text-gray-400 break-words">{{ ((data.results or {}).document or {}).error or 'Unknown error' }}</p>
             <a href="/"
                 class="inline-flex items-center gap-2 mt-6 px-6 py-3 bg-void-lighter rounded-lg hover:bg-void-light transition-colors">
                 <i class="fa-solid fa-arrow-left"></i>
@@ -40,30 +42,77 @@
         {% else %}
         <div class="flex flex-col xl:flex-row items-start gap-6">
             {% include 'partials/report_sidebar.html' %}
+            {#- Each analyzer may have failed and returned only {'error': ...}; check the
+                keys a section needs before including it so one failure never breaks
+                the whole report. -#}
+            {% set R = data.results %}
             <div class="flex-1 w-full min-w-0">
+                {% if R.score is mapping and R.score.breakdown is mapping %}
                 {% include 'sections/report_score.html' %}
+                {% else %}
+                {{ unavailable('score-section', 'Score Analysis', 'fa-chart-pie', R.score, 'mb-6') }}
+                {% endif %}
                 {% include 'sections/report_stats.html' %}
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    {% if R.meta is mapping and R.meta.title is mapping and R.meta.description is mapping %}
                     {% include 'sections/report_meta.html' %}
+                    {% else %}
+                    {{ unavailable('meta-section', 'Meta & Relevance', 'fa-tags', R.meta) }}
+                    {% endif %}
                     {% include 'sections/report_content.html' %}
+                    {% if R.structure is mapping and R.structure.counts is mapping and R.structure.h1_status is mapping %}
                     {% include 'sections/report_headings.html' %}
+                    {% else %}
+                    {{ unavailable('headings-section', 'Heading Structure', 'fa-heading', R.structure) }}
+                    {% endif %}
+                    {% if R.url is mapping and R.url.depth is mapping and R.url.parameters is mapping and R.url.separators is mapping and R.url.length is mapping %}
                     {% include 'sections/report_url.html' %}
+                    {% else %}
+                    {{ unavailable('url-section', 'URL Structure', 'fa-link', R.url) }}
+                    {% endif %}
                     {% include 'sections/report_technical.html' %}
                     {% include 'sections/report_ssl.html' %}
                     {% include 'sections/report_security.html' %}
                 </div>
                 <div id="social-section" class="mb-6 scroll-mt-28">
+                    {% if R.meta is mapping and R.meta.og_tags is mapping and R.meta.twitter_tags is mapping %}
                     {% include 'components/social_preview_card.html' %}
+                    {% else %}
+                    {{ unavailable('social-preview', 'Social Media Previews', 'fa-share-nodes', R.meta, 'mt-6') }}
+                    {% endif %}
                 </div>
                 <div id="accessibility-section" class="mb-6 scroll-mt-28">
+                    {% if R.accessibility is mapping %}
                     {% include 'components/accessibility_card.html' %}
+                    {% else %}
+                    {{ unavailable('accessibility-card', 'Accessibility & ARIA', 'fa-universal-access', R.accessibility, 'mt-6') }}
+                    {% endif %}
                 </div>
+                {% if R.media is mapping and R.media.images is mapping and R.media.videos is mapping %}
                 {% include 'sections/report_media.html' %}
+                {% else %}
+                {{ unavailable('media-section', 'Media Analysis', 'fa-photo-film', R.media, 'mt-6') }}
+                {% endif %}
+                {% if R.network is mapping and R.network.links is mapping %}
                 {% include 'sections/report_links.html' %}
+                {% else %}
+                {{ unavailable('links-section', 'Link Analysis', 'fa-link', R.network, 'mt-6') }}
+                {% endif %}
+                {% if R.network is mapping and R.network.assets is mapping %}
                 {% include 'sections/report_assets.html' %}
+                {% else %}
+                {{ unavailable('assets-section', 'CSS & JS Files', 'fa-file-code', R.network, 'mt-6') }}
+                {% endif %}
+                {% if R.sitemap_robots is mapping and R.sitemap_robots.sitemap is mapping %}
                 {% include 'sections/report_sitemap.html' %}
+                {% else %}
+                {{ unavailable('sitemap-section', 'Sitemap URLs', 'fa-sitemap', R.sitemap_robots, 'mt-6') }}
+                {% endif %}
+                {% if R.hreflang is mapping and R.hreflang.exists is defined %}
                 {% include 'sections/report_hreflang.html' %}
-
+                {% else %}
+                {{ unavailable('hreflang-section', 'Hreflang Tags', 'fa-language', R.hreflang, 'mt-6') }}
+                {% endif %}
             </div>
         </div>
         {% endif %}
@@ -71,49 +120,49 @@
     <footer class="py-6 text-center">
         <div class="flex items-center justify-center gap-4 mb-3">
             {% if social_github %}
-            <a href="{{ social_github }}" target="_blank" rel="noopener noreferrer"
+            <a href="{{ social_github }}" target="_blank" rel="noopener noreferrer" aria-label="GitHub"
                 class="text-gray-500 hover:text-white transition-all duration-300 transform hover:scale-110">
                 <i class="fa-brands fa-github text-lg"></i>
             </a>
             {% endif %}
 
             {% if social_discord %}
-            <a href="{{ social_discord }}" target="_blank" rel="noopener noreferrer"
+            <a href="{{ social_discord }}" target="_blank" rel="noopener noreferrer" aria-label="Discord"
                 class="text-gray-500 hover:text-[#5865F2] transition-all duration-300 transform hover:scale-110">
                 <i class="fa-brands fa-discord text-lg"></i>
             </a>
             {% endif %}
 
             {% if social_twitter %}
-            <a href="{{ social_twitter }}" target="_blank" rel="noopener noreferrer"
+            <a href="{{ social_twitter }}" target="_blank" rel="noopener noreferrer" aria-label="Twitter"
                 class="text-gray-500 hover:text-[#1DA1F2] transition-all duration-300 transform hover:scale-110">
                 <i class="fa-brands fa-twitter text-lg"></i>
             </a>
             {% endif %}
 
             {% if social_instagram %}
-            <a href="{{ social_instagram }}" target="_blank" rel="noopener noreferrer"
+            <a href="{{ social_instagram }}" target="_blank" rel="noopener noreferrer" aria-label="Instagram"
                 class="text-gray-500 hover:text-[#C13584] transition-all duration-300 transform hover:scale-110">
                 <i class="fa-brands fa-instagram text-lg"></i>
             </a>
             {% endif %}
 
             {% if social_youtube %}
-            <a href="{{ social_youtube }}" target="_blank" rel="noopener noreferrer"
+            <a href="{{ social_youtube }}" target="_blank" rel="noopener noreferrer" aria-label="YouTube"
                 class="text-gray-500 hover:text-[#FF0000] transition-all duration-300 transform hover:scale-110">
                 <i class="fa-brands fa-youtube text-lg"></i>
             </a>
             {% endif %}
 
             {% if social_linkedin %}
-            <a href="{{ social_linkedin }}" target="_blank" rel="noopener noreferrer"
+            <a href="{{ social_linkedin }}" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn"
                 class="text-gray-500 hover:text-[#0077B5] transition-all duration-300 transform hover:scale-110">
                 <i class="fa-brands fa-linkedin text-lg"></i>
             </a>
             {% endif %}
 
             {% if social_tiktok %}
-            <a href="{{ social_tiktok }}" target="_blank" rel="noopener noreferrer"
+            <a href="{{ social_tiktok }}" target="_blank" rel="noopener noreferrer" aria-label="TikTok"
                 class="text-gray-500 hover:text-white transition-all duration-300 transform hover:scale-110">
                 <i class="fa-brands fa-tiktok text-lg"></i>
             </a>
@@ -126,4 +175,8 @@
 
 {% endblock %}
 
+{#- Must live inside a block: content outside blocks in a child template was
+    emitted before <!DOCTYPE html>, which forced quirks mode. -#}
+{% block scripts %}
 {% include 'partials/report_scripts.html' %}
+{% endblock %}

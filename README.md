@@ -92,6 +92,18 @@ The project is built using modern technologies for fast and effective auditing:
    ```
 4. Once the application is running, you can start using the project by visiting `http://127.0.0.1:7663` in your browser.
 
+### Configuration (environment variables)
+
+| Variable | Default | Description |
+|---|---|---|
+| `HOST` | `127.0.0.1` | Address the development server listens on. |
+| `PORT` | `7663` | Port of the development server. |
+| `FLASK_DEBUG` | `false` | Enables the Werkzeug debugger. It allows running code from the browser, so never enable it on a server others can reach. |
+| `ALLOW_PRIVATE_TARGETS` | `true` | Allows analyzing a site on `localhost` / a private network (local development). Set to `false` when the app is exposed to other users. Requests triggered by the analyzed page (links, images, assets) to other internal addresses are always blocked. |
+| `ECO_MODE` | `false` | Runs the analyzers one after another with fewer workers to reduce CPU usage. |
+
+Only `http://` and `https://` URLs are accepted; URLs with credentials (`user@host`) are rejected.
+
 ## 📄 License <a id="license"></a>
 
 This project is licensed under the MIT License. You can check the [LICENSE](LICENSE) file for details.

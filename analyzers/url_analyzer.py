@@ -1,5 +1,4 @@
-from urllib.parse import urlparse, parse_qs
-import re
+from urllib.parse import urlparse, parse_qs, unquote
 class URLAnalyzer:
     def __init__(self, url: str):
         self.url = url
@@ -38,7 +37,8 @@ class URLAnalyzer:
             }
         }
     def _check_parameters(self) -> dict:
-        query_params = parse_qs(self.parsed_url.query)
+        # keep_blank_values: "?ref" or "?id=" are parameters too.
+        query_params = parse_qs(self.parsed_url.query, keep_blank_values=True)
         if query_params:
             return {
                 'is_clean': False,
@@ -52,17 +52,17 @@ class URLAnalyzer:
             'message': 'Clean URL structure (No parameters)'
         }
     def _check_separators(self) -> dict:
-        path = self.parsed_url.path
-        has_hyphen = '-' in path
-        has_underscore = '_' in path
-        if has_underscore:
+        # Decode first: percent-escapes use uppercase hex ("%C3%BC") and must not
+        # count as uppercase letters in the URL.
+        path = unquote(self.parsed_url.path)
+        if '_' in path:
             return {
                 'status': 'warning',
                 'message': 'Underscore (_) used in URL. Google prefers hyphens (-).',
                 'found': '_'
             }
-        if has_uppercase := any(c.isupper() for c in path):
-             return {
+        if any(c.isupper() for c in path):
+            return {
                 'status': 'warning',
                 'message': 'Uppercase letters used in URL. Lowercase is preferred.',
                 'found': 'Uppercase'

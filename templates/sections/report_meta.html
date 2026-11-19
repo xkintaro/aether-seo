@@ -1,3 +1,9 @@
+{% from 'macros.html' import ext_link %}
+{#- relevance may be an {'error': ...} dict: only use it when it has a score -#}
+{%- set _rel = data.results.relevance if (data.results.relevance is mapping and data.results.relevance.score is number) else none -%}
+{%- set _title = data.results.meta.title -%}
+{%- set _desc = data.results.meta.description -%}
+{%- set _other_tags = (data.results.meta.other_meta or {}).tags or {} -%}
 <section id="meta-section" class="glass rounded-3xl p-6 scroll-mt-28">
     <div class="flex items-center gap-3 mb-6">
         <div class="w-10 h-10 rounded-lg bg-neon-cyan/20 flex items-center justify-center">
@@ -8,33 +14,33 @@
 
 
     <div class="mb-6 p-4 rounded-xl border relative overflow-hidden group
-                    {% if data.results.relevance %}
-                        {% if data.results.relevance.status == 'success' %}bg-neon-green/5 border-neon-green/30
-                        {% elif data.results.relevance.status == 'warning' %}bg-neon-amber/5 border-neon-amber/30
+                    {% if _rel %}
+                        {% if _rel.status == 'success' %}bg-neon-green/5 border-neon-green/30
+                        {% elif _rel.status == 'warning' %}bg-neon-amber/5 border-neon-amber/30
                         {% else %}bg-neon-red/5 border-neon-red/30{% endif %}
                     {% else %}
                         bg-void/30 border-white/10
                     {% endif %}">
 
-        {% if data.results.relevance %}
+        {% if _rel %}
         <div class="flex justify-between items-start mb-2">
             <div>
                 <h3 class="text-sm font-bold text-gray-200">Title - H1 Match</h3>
-                <p class="text-xs text-gray-500">{{ data.results.relevance.message }}</p>
+                <p class="text-xs text-gray-500">{{ _rel.message }}</p>
             </div>
             <div class="text-right">
                 <span class="text-2xl font-black 
-                                {% if data.results.relevance.status == 'success' %}text-neon-green
-                                {% elif data.results.relevance.status == 'warning' %}text-neon-amber
+                                {% if _rel.status == 'success' %}text-neon-green
+                                {% elif _rel.status == 'warning' %}text-neon-amber
                                 {% else %}text-neon-red{% endif %}">
-                    %{{ data.results.relevance.score }}
+                    %{{ _rel.score }}
                 </span>
             </div>
         </div>
 
-        {% if data.results.relevance.common_words %}
+        {% if _rel.common_words %}
         <div class="mt-3 flex flex-wrap gap-1">
-            {% for word in data.results.relevance.common_words %}
+            {% for word in _rel.common_words %}
             <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-white/10 text-gray-300 border border-white/5"
                 title="{{ 'Fuzzy Match' if '*' in word else 'Exact Match' }}">
                 {{ word|replace('*', '') }}
@@ -44,7 +50,7 @@
             </span>
             {% endfor %}
         </div>
-        {% elif data.results.relevance.score > 0 %}
+        {% elif _rel.score > 0 %}
         <div
             class="mt-3 flex items-center justify-center py-4 bg-black/20 rounded-lg border border-white/5 border-dashed">
             <div class="text-center">
@@ -75,33 +81,34 @@
         <div class="flex items-center justify-between mb-2">
             <span class="text-sm text-gray-400">Title</span>
             <span class="text-xs px-2 py-1 rounded 
-                            {% if data.results.meta.title.status == 'success' %}bg-neon-green/20 text-neon-green
-                            {% elif data.results.meta.title.status == 'warning' %}bg-neon-amber/20 text-neon-amber
+                            {% if _title.status == 'success' %}bg-neon-green/20 text-neon-green
+                            {% elif _title.status == 'warning' %}bg-neon-amber/20 text-neon-amber
                             {% else %}bg-neon-red/20 text-neon-red{% endif %}">
-                {{ data.results.meta.title.length }}/{{ data.results.meta.title.max_length }}
+                {{ _title.length or 0 }}/{{ _title.max_length }}
                 characters
             </span>
         </div>
         <div class="relative">
             <p class="font-mono text-sm bg-void/50 p-3 pr-10 rounded-lg border border-white/5 break-words">
-                {{ data.results.meta.title.content if data.results.meta.title.content else 'Not defined'
+                {{ _title.content if _title.content else 'Not defined'
                 }}
             </p>
-            {% if data.results.meta.title.content %}
-            <button onclick="copyToClipboard('{{ data.results.meta.title.content | e }}', this)"
+            {% if _title.content %}
+            {#- Never interpolate page data into JS (onclick="...'{{ x }}'..."): HTML
+                entities are decoded before the handler runs, so a quote in the
+                title would break out of the string. Use a data attribute. -#}
+            <button type="button" data-copy="{{ _title.content }}"
                 class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-500 hover:text-neon-cyan transition-colors p-1"
-                title="Kopyala">
+                title="Kopyala" aria-label="Copy title">
                 <i class="fa-solid fa-copy text-xs"></i>
             </button>
             {% endif %}
         </div>
         <div class="mt-2 h-1.5 bg-void-lighter rounded-full overflow-hidden">
-            {% set title_percent = (data.results.meta.title.length /
-            data.results.meta.title.max_length *
-            100) | int %}
+            {% set title_percent = ((_title.length or 0) / (_title.max_length or 1) * 100) | int %}
             <div class="h-full rounded-full transition-all duration-500
-                            {% if data.results.meta.title.status == 'success' %}bg-neon-green
-                            {% elif data.results.meta.title.status == 'warning' %}bg-neon-amber
+                            {% if _title.status == 'success' %}bg-neon-green
+                            {% elif _title.status == 'warning' %}bg-neon-amber
                             {% else %}bg-neon-red{% endif %}" style="width: {{ min(title_percent, 100) }}%"></div>
         </div>
     </div>
@@ -109,35 +116,33 @@
         <div class="flex items-center justify-between mb-2">
             <span class="text-sm text-gray-400">Description</span>
             <span class="text-xs px-2 py-1 rounded 
-                            {% if data.results.meta.description.status == 'success' %}bg-neon-green/20 text-neon-green
-                            {% elif data.results.meta.description.status == 'warning' %}bg-neon-amber/20 text-neon-amber
+                            {% if _desc.status == 'success' %}bg-neon-green/20 text-neon-green
+                            {% elif _desc.status == 'warning' %}bg-neon-amber/20 text-neon-amber
                             {% else %}bg-neon-red/20 text-neon-red{% endif %}">
-                {{ data.results.meta.description.length }}/{{
-                data.results.meta.description.max_length }}
+                {{ _desc.length or 0 }}/{{
+                _desc.max_length }}
                 characters
             </span>
         </div>
         <div class="relative">
             <p class="font-mono text-sm bg-void/50 p-3 pr-10 rounded-lg border border-white/5 break-words">
-                {{ data.results.meta.description.content if data.results.meta.description.content
+                {{ _desc.content if _desc.content
                 else
                 'Not defined' }}
             </p>
-            {% if data.results.meta.description.content %}
-            <button data-copy-text="{{ data.results.meta.description.content | e }}"
-                onclick="copyToClipboard(this.dataset.copyText, this)"
+            {% if _desc.content %}
+            <button type="button" data-copy="{{ _desc.content }}"
                 class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-500 hover:text-neon-cyan transition-colors p-1"
-                title="Kopyala">
+                title="Kopyala" aria-label="Copy description">
                 <i class="fa-solid fa-copy text-xs"></i>
             </button>
             {% endif %}
         </div>
         <div class="mt-2 h-1.5 bg-void-lighter rounded-full overflow-hidden">
-            {% set desc_percent = (data.results.meta.description.length /
-            data.results.meta.description.max_length * 100) | int %}
+            {% set desc_percent = ((_desc.length or 0) / (_desc.max_length or 1) * 100) | int %}
             <div class="h-full rounded-full transition-all duration-500
-                            {% if data.results.meta.description.status == 'success' %}bg-neon-green
-                            {% elif data.results.meta.description.status == 'warning' %}bg-neon-amber
+                            {% if _desc.status == 'success' %}bg-neon-green
+                            {% elif _desc.status == 'warning' %}bg-neon-amber
                             {% else %}bg-neon-red{% endif %}" style="width: {{ min(desc_percent, 100) }}%"></div>
         </div>
     </div>
@@ -166,11 +171,9 @@
                         {% else %}bg-status-warning border-neon-amber/30{% endif %}">
             <p class="text-xs text-gray-400">Canonical URL</p>
             {% if data.results.meta.canonical.exists %}
-            <a href="{{ data.results.meta.canonical.url }}" target="_blank"
-                class="text-[10px] font-mono text-neon-green hover:underline truncate block"
-                title="{{ data.results.meta.canonical.url }}">
+            {% call ext_link(data.results.meta.canonical.url, 'text-[10px] font-mono text-neon-green hover:underline truncate block', data.results.meta.canonical.url) %}
                 {{ data.results.meta.canonical.url }}
-            </a>
+            {% endcall %}
             {% else %}
             <p class="text-sm font-medium text-neon-amber">Missing</p>
             {% endif %}
@@ -184,23 +187,23 @@
             </p>
         </div>
         <div class="p-3 rounded-lg border 
-                        {% if data.results.meta.other_meta.tags.author %}bg-status-success border-neon-green/30
+                        {% if _other_tags.author %}bg-status-success border-neon-green/30
                         {% else %}bg-void/50 border-white/5{% endif %}">
             <p class="text-xs text-gray-400">Author</p>
-            <p class="text-sm font-medium {% if data.results.meta.other_meta.tags.author %}text-white{% else %}text-gray-500{% endif %} truncate"
-                title="{{ data.results.meta.other_meta.tags.author }}">
-                {{ data.results.meta.other_meta.tags.author if
-                data.results.meta.other_meta.tags.author else 'Undefined' }}
+            <p class="text-sm font-medium {% if _other_tags.author %}text-white{% else %}text-gray-500{% endif %} truncate"
+                title="{{ _other_tags.author }}">
+                {{ _other_tags.author if
+                _other_tags.author else 'Undefined' }}
             </p>
         </div>
         <div class="p-3 rounded-lg border 
-                        {% if data.results.meta.other_meta.tags.publisher %}bg-status-success border-neon-green/30
+                        {% if _other_tags.publisher %}bg-status-success border-neon-green/30
                         {% else %}bg-void/50 border-white/5{% endif %}">
             <p class="text-xs text-gray-400">Publisher</p>
-            <p class="text-sm font-medium {% if data.results.meta.other_meta.tags.publisher %}text-white{% else %}text-gray-500{% endif %} truncate"
-                title="{{ data.results.meta.other_meta.tags.publisher }}">
-                {{ data.results.meta.other_meta.tags.publisher if
-                data.results.meta.other_meta.tags.publisher else 'Undefined' }}
+            <p class="text-sm font-medium {% if _other_tags.publisher %}text-white{% else %}text-gray-500{% endif %} truncate"
+                title="{{ _other_tags.publisher }}">
+                {{ _other_tags.publisher if
+                _other_tags.publisher else 'Undefined' }}
             </p>
         </div>
     </div>

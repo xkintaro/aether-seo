@@ -36,14 +36,15 @@
                         <div class="flex-shrink-0 px-4 py-4 border-r border-white/10">
                             <span class="text-neon-cyan font-mono text-sm">https://</span>
                         </div>
-                        <input type="text" name="url" id="urlInput" placeholder="examplesite.com"
+                        <input type="text" name="url" id="urlInput" placeholder="examplesite.com" aria-label="Website URL"
+                            inputmode="url" autocapitalize="off"
                             class="flex-1 bg-transparent px-4 py-4 text-lg font-mono text-white placeholder-gray-500 focus:outline-none"
                             autocomplete="off" spellcheck="false" required>
                         <button type="submit" id="submitBtn"
                             class="flex-shrink-0 m-2 px-6 py-3 bg-gradient-to-r from-neon-cyan to-neon-pink text-void font-semibold rounded-xl hover:opacity-90 transition-all duration-300 flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
                             <span id="submitText">Analyze</span>
-                            <i id="submitIcon" class="fa-solid fa-arrow-right"></i>
-                            <i id="submitSpinner" class="fa-solid fa-circle-notch"
+                            <i id="submitIcon" class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+                            <i id="submitSpinner" class="fa-solid fa-circle-notch" aria-hidden="true"
                                 style="display:none; animation: spin 1s linear infinite"></i>
                         </button>
                     </div>
@@ -76,14 +77,14 @@
     <footer class="py-6 text-center">
         <div class="flex items-center justify-center gap-4 mb-3">
             {% if social_github %}
-            <a href="{{ social_github }}" target="_blank" rel="noopener noreferrer"
+            <a href="{{ social_github }}" target="_blank" rel="noopener noreferrer" aria-label="GitHub"
                 class="text-gray-500 hover:text-white transition-all duration-300 transform hover:scale-110">
                 <i class="fa-brands fa-github text-lg"></i>
             </a>
             {% endif %}
 
             {% if social_discord %}
-            <a href="{{ social_discord }}" target="_blank" rel="noopener noreferrer"
+            <a href="{{ social_discord }}" target="_blank" rel="noopener noreferrer" aria-label="Discord"
                 class="text-gray-500 hover:text-[#5865F2] transition-all duration-300 transform hover:scale-110">
                 <i class="fa-brands fa-discord text-lg"></i>
             </a>
@@ -92,7 +93,8 @@
         <p class="text-gray-600 text-sm font-medium">{{ copyright_text }}</p>
     </footer>
 </div>
-<div id="loadingModal" class="fixed inset-0 z-50 hidden flex items-center justify-center">
+<div id="loadingModal" class="fixed inset-0 z-50 hidden flex items-center justify-center" role="dialog"
+    aria-modal="true" aria-labelledby="loadingTitle">
     <div class="absolute inset-0 bg-void/90 backdrop-blur-xl"></div>
     <div class="relative z-10 w-full max-w-2xl px-6">
         <div class="flex justify-center mb-12 relative">
@@ -117,7 +119,7 @@
                 data-text="ANALYSIS_PROTOCOL_INIT">
                 AETHER SEO
             </h2>
-            <p id="loadingStatus" class="text-neon-cyan font-mono text-lg animate-pulse">
+            <p id="loadingStatus" class="text-neon-cyan font-mono text-lg animate-pulse" role="status" aria-live="polite">
                 Connecting...
             </p>
         </div>
@@ -126,7 +128,7 @@
             class="bg-black/50 rounded-xl border border-white/10 p-4 font-mono text-sm h-48 overflow-y-auto custom-scrollbar relative overflow-hidden group">
             <div class="absolute inset-0 bg-scanline pointer-events-none opacity-20 z-20"></div>
 
-            <div id="loadingLog" class="flex flex-col gap-2 relative z-10">
+            <div id="loadingLog" class="flex flex-col gap-2 relative z-10" role="log">
             </div>
         </div>
 
@@ -137,5 +139,8 @@
     </div>
 </div>
 
+{% endblock %}
+
+{% block scripts %}
 <script src="{{ url_for('static', filename='js/analyze.js') }}"></script>
 {% endblock %}

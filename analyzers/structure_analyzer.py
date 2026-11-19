@@ -1,8 +1,14 @@
+import re
 from bs4 import BeautifulSoup
-from collections import OrderedDict
+
+_WS_RE = re.compile(r'\s+')
+HEADING_TAGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6']
+
+
 class StructureAnalyzer:
-    def __init__(self, soup: BeautifulSoup):
+    def __init__(self, soup: BeautifulSoup, cached_elements=None):
         self.soup = soup
+        self._cached_elements = cached_elements
     def analyze(self) -> dict:
         headings = self._extract_headings()
         tree = self._build_heading_tree(headings)
@@ -18,9 +24,14 @@ class StructureAnalyzer:
         }
     def _extract_headings(self) -> list:
         headings = []
-        heading_tags = self.soup.find_all(['h1', 'h2', 'h3', 'h4', 'h5', 'h6'])
+        if self._cached_elements is not None:
+            heading_tags = self._cached_elements.headings
+        else:
+            heading_tags = self.soup.find_all(HEADING_TAGS)
+        # Headings inside <template> are inert (never rendered) and SVG/MathML have no headings.
+        heading_tags = [t for t in heading_tags if not t.find_parent(['template', 'svg', 'math'])]
         for idx, tag in enumerate(heading_tags):
-            text = tag.get_text(strip=True)
+            text = self._heading_text(tag)
             level = int(tag.name[1])
             headings.append({
                 'index': idx,
@@ -32,6 +43,20 @@ class StructureAnalyzer:
                 'id': tag.get('id', None)
             })
         return headings
+
+    @staticmethod
+    def _heading_text(tag) -> str:
+        # Separate child nodes with spaces ("Foo<br>Bar" -> "Foo Bar", not "FooBar").
+        text = _WS_RE.sub(' ', tag.get_text(' ', strip=True)).strip()
+        if text:
+            return text
+        # An image-only heading is named by its alt text (or aria-label).
+        label = (tag.get('aria-label') or '').strip()
+        if label:
+            return label
+        alts = [(img.get('alt') or '').strip() for img in tag.find_all('img')]
+        return ' '.join(a for a in alts if a)
+
     def _build_heading_tree(self, headings: list) -> list:
         if not headings:
             return []
@@ -71,7 +96,7 @@ class StructureAnalyzer:
             if curr_level > prev_level + 1:
                 issues.append({
                     'type': 'warning',
-                    'message': f'Hierarchy skipped: H{prev_level} → H{curr_level} ("{headings[i]["text"][:50]}...")',
+                    'message': f'Hierarchy skipped: H{prev_level} → H{curr_level} ("{self._shorten(headings[i]["text"])}")',
                     'from': f'H{prev_level}',
                     'to': f'H{curr_level}',
                     'heading_text': headings[i]['text']
@@ -83,6 +108,11 @@ class StructureAnalyzer:
                     'message': f'Empty {heading["tag"].upper()} heading detected'
                 })
         return issues
+
+    @staticmethod
+    def _shorten(text: str, limit: int = 50) -> str:
+        return text if len(text) <= limit else text[:limit] + '...'
+
     def _count_headings(self, headings: list) -> dict:
         counts = {f'h{i}': 0 for i in range(1, 7)}
         for heading in headings:

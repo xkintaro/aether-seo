@@ -1,6 +1,8 @@
-from bs4 import BeautifulSoup, NavigableString
+from bs4 import BeautifulSoup, NavigableString, Tag
+from bs4.element import Comment, CData, ProcessingInstruction, Declaration, Doctype
 from collections import Counter
 import re
+from .utils import turkish_lower
 
 TURKISH_STOP_WORDS = {
     've', 'ile', 'bir', 'bu', 'da', 'de', 'için', 'ama', 'ancak', 'gibi',
@@ -30,11 +32,42 @@ DEPRECATED_TAGS = {
     'big': 'CSS font-size should be used',
     'strike': 'CSS text-decoration or <del>/<s> should be used',
     'tt': '<code> or CSS font-family should be used',
+    'acronym': '<abbr> should be used',
+    'applet': '<object> or <embed> should be used',
+    'basefont': 'CSS font properties should be used',
+    'blink': 'Not supported in modern web standards',
+    'dir': '<ul> should be used',
+    'noframes': 'Frames are obsolete',
     'align': 'CSS should be used (as attribute)',
     'bgcolor': 'CSS background-color should be used (as attribute)'
 }
+DEPRECATED_ATTRS = ('align', 'bgcolor')
 MIN_WORD_COUNT_BLOG = 300
 MIN_WORD_COUNT_PAGE = 150
+KEYWORD_MIN_LENGTH = 3
+STUFFING_DENSITY = 5
+STUFFING_MIN_WORDS = 100
+
+# Text inside these elements is never rendered as page content.
+SKIP_TEXT_TAGS = frozenset({
+    'script', 'style', 'head', 'meta', 'link', 'noscript', 'template',
+    'iframe', 'svg', 'math', 'object', 'canvas', 'title'
+})
+# Element boundaries that visually separate words ("<p>a</p><p>b</p>" -> "a b").
+BLOCK_TAGS = frozenset({
+    'address', 'article', 'aside', 'blockquote', 'br', 'dd', 'details', 'dialog', 'div',
+    'dl', 'dt', 'fieldset', 'figcaption', 'figure', 'footer', 'form', 'h1', 'h2', 'h3',
+    'h4', 'h5', 'h6', 'header', 'hr', 'li', 'main', 'nav', 'ol', 'option', 'p', 'pre',
+    'section', 'summary', 'table', 'tbody', 'td', 'tfoot', 'th', 'thead', 'tr', 'ul',
+    'button', 'label', 'select', 'textarea', 'img', 'input'
+})
+_NON_TEXT_STRINGS = (Comment, CData, ProcessingInstruction, Declaration, Doctype)
+# Unicode letters (any script), allowing inner apostrophes: "don't", "Türkiye'nin".
+_WORD_RE = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)*")
+_WS_RE = re.compile(r'\s+')
+_BOUNDARY = object()
+
+
 class ContentAnalyzer:
     def __init__(self, soup: BeautifulSoup, html: str, cached_elements=None):
         self.soup = soup
@@ -42,6 +75,7 @@ class ContentAnalyzer:
         self.html_bytes = html.encode('utf-8') if html else b''
         self.html_size = len(self.html_bytes)
         self._cached_elements = cached_elements
+
     def analyze(self) -> dict:
         text = self._extract_visible_text()
         words = self._extract_words(text)
@@ -92,32 +126,33 @@ class ContentAnalyzer:
                 'message': f'{word_count} words, {text_html_ratio:.1f}% text ratio'
             }
         }
+
     def _analyze_inline_code(self) -> dict:
         if not self.html:
-            return {'ratio': 0, 'status': 'success', 'message': 'No data'}
+            return {'ratio': 0, 'total_inline_bytes': 0, 'status': 'success', 'message': 'No data'}
         inline_size = 0
         scripts = self._cached_elements.scripts if self._cached_elements else self.soup.find_all('script')
         for script in scripts:
-            if not script.get('src') and script.string:
-                inline_size += len(script.string)
+            if not script.get('src'):
+                inline_size += len(script.get_text())
         styles = self._cached_elements.styles if self._cached_elements else self.soup.find_all('style')
         for style in styles:
-            if style.string:
-                inline_size += len(style.string)
+            inline_size += len(style.get_text())
         inline_style_elements = self._cached_elements.all_with_style if self._cached_elements else self.soup.find_all(attrs={'style': True})
         for el in inline_style_elements:
-            inline_size += len(el.get('style', ''))
-        ratio = (inline_size / len(self.html)) * 100 if self.html else 0
+            style_attr = el.get('style') or ''
+            inline_size += len(style_attr if isinstance(style_attr, str) else ' '.join(style_attr))
+        ratio = min(100.0, (inline_size / len(self.html)) * 100)
         ratio = round(ratio, 2)
         if ratio > 40:
-             return {
+            return {
                 'ratio': ratio,
                 'total_inline_bytes': inline_size,
                 'status': 'error',
                 'message': f'Inline code ratio is very high ({ratio}%). External files should be used.'
             }
         elif ratio > 20:
-             return {
+            return {
                 'ratio': ratio,
                 'total_inline_bytes': inline_size,
                 'status': 'warning',
@@ -132,18 +167,23 @@ class ContentAnalyzer:
 
     def _check_deprecated_tags(self) -> dict:
         found_tags = {}
-        tag_names = {k for k in DEPRECATED_TAGS if k not in ('align', 'bgcolor')}
-        attr_names = {'align', 'bgcolor'}
-        for el in self.soup.find_all(list(tag_names)):
+        tag_names = {k for k in DEPRECATED_TAGS if k not in DEPRECATED_ATTRS}
+        attr_counts = Counter()
+        # Single pass over the document instead of one full scan per tag/attribute.
+        for el in self.soup.find_all(True):
             tag = el.name
-            if tag not in found_tags:
-                found_tags[tag] = {'tag': tag, 'count': 0, 'reason': DEPRECATED_TAGS[tag]}
-            found_tags[tag]['count'] += 1
-        for attr in attr_names:
-            elements = self.soup.find_all(attrs={attr: True})
-            if elements:
+            if tag in tag_names:
+                if tag not in found_tags:
+                    found_tags[tag] = {'tag': tag, 'count': 0, 'reason': DEPRECATED_TAGS[tag]}
+                found_tags[tag]['count'] += 1
+            if el.attrs:
+                for attr in DEPRECATED_ATTRS:
+                    if attr in el.attrs:
+                        attr_counts[attr] += 1
+        for attr in DEPRECATED_ATTRS:
+            if attr_counts[attr]:
                 key = f'attribute: {attr}'
-                found_tags[key] = {'tag': key, 'count': len(elements), 'reason': DEPRECATED_TAGS[attr]}
+                found_tags[key] = {'tag': key, 'count': attr_counts[attr], 'reason': DEPRECATED_TAGS[attr]}
         tag_list = list(found_tags.values())
         if tag_list:
             return {
@@ -162,23 +202,39 @@ class ContentAnalyzer:
         }
 
     def _extract_visible_text(self) -> str:
-        skip_tags = {'script', 'style', 'head', 'meta', 'link', 'noscript', 'iframe', 'svg', 'path'}
-        body = self.soup.find('body')
-        if not body:
-            return ''
-        texts = []
-        for element in body.descendants:
-            if isinstance(element, NavigableString):
-                parent = element.parent
-                if parent and parent.name not in skip_tags:
-                    stripped = element.strip()
-                    if stripped:
-                        texts.append(stripped)
-        return re.sub(r'\s+', ' ', ' '.join(texts)).strip()
+        """Rendered body text. Skips script/style/noscript/template/svg subtrees, comments,
+        CDATA and elements with the ``hidden`` attribute. Read-only: never mutates the soup."""
+        root = self.soup.find('body') or self.soup
+        parts = []
+        stack = list(reversed(root.contents))
+        while stack:
+            node = stack.pop()
+            if node is _BOUNDARY:
+                parts.append(' ')
+            elif isinstance(node, Tag):
+                if node.name in SKIP_TEXT_TAGS or node.has_attr('hidden'):
+                    continue
+                if node.name in BLOCK_TAGS:
+                    parts.append(' ')
+                    stack.append(_BOUNDARY)
+                stack.extend(reversed(node.contents))
+            elif isinstance(node, NavigableString) and not isinstance(node, _NON_TEXT_STRINGS):
+                parts.append(str(node))
+        return _WS_RE.sub(' ', ''.join(parts)).strip()
+
+    def _lower(self, text: str) -> str:
+        # Turkish casing (I -> ı, İ -> i) only for Turkish pages; elsewhere "I" must become "i".
+        html_tag = self.soup.find('html')
+        lang = html_tag.get('lang') if html_tag else None
+        if isinstance(lang, str) and lang.strip().lower().startswith('tr'):
+            return turkish_lower(text)
+        return text.replace('İ', 'i').lower()
+
     def _extract_words(self, text: str) -> list:
-        words = re.findall(r'\b[a-zA-ZğüşıöçĞÜŞİÖÇ]+\b', text.lower())
-        words = [w for w in words if len(w) > 2]
-        return words
+        # Every word counts towards the word count ("a", "is", "of" are words too);
+        # the short-word filter is applied only in keyword analysis.
+        return _WORD_RE.findall(self._lower(text))
+
     def _calculate_text_html_ratio(self, text: str) -> float:
         if not self.html:
             return 0.0
@@ -188,25 +244,31 @@ class ContentAnalyzer:
             return 0.0
         ratio = (text_len / html_len) * 100
         return round(ratio, 2)
+
     def _analyze_keywords(self, words: list) -> dict:
         if not words:
             return {
                 'top_keywords': [],
                 'total_unique': 0,
+                'total_filtered': 0,
                 'status': 'warning',
                 'message': 'Very little or no content found'
             }
-        filtered_words = [w for w in words if w not in TURKISH_STOP_WORDS]
+        filtered_words = [w for w in words
+                          if len(w) >= KEYWORD_MIN_LENGTH and w not in TURKISH_STOP_WORDS]
         word_counts = Counter(filtered_words)
         top_keywords = []
         for word, count in word_counts.most_common(10):
+            # Density = occurrences / total words on the page.
             density = round((count / len(words)) * 100, 2)
             top_keywords.append({
                 'word': word,
                 'count': count,
                 'density': density
             })
-        has_stuffing = any(kw['density'] > 5 for kw in top_keywords)
+        # On very short pages any repeated word exceeds the threshold; not meaningful there.
+        has_stuffing = len(words) >= STUFFING_MIN_WORDS and any(
+            kw['density'] > STUFFING_DENSITY for kw in top_keywords)
         return {
             'top_keywords': top_keywords,
             'total_unique': len(word_counts),
@@ -214,6 +276,7 @@ class ContentAnalyzer:
             'status': 'warning' if has_stuffing else 'success',
             'message': 'High keyword density (stuffing risk)' if has_stuffing else 'Normal keyword distribution'
         }
+
     def _get_word_count_status(self, count: int) -> dict:
         if count < 100:
             return {
@@ -235,6 +298,7 @@ class ContentAnalyzer:
                 'status': 'success',
                 'message': f'Sufficient content ({count} words)'
             }
+
     def _get_ratio_status(self, ratio: float) -> dict:
         if ratio < 10:
             return {
