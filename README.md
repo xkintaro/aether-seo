@@ -9,7 +9,7 @@
   <br />
 
 <div align="center">
-  <img src="static/img/logo.png" width="120" height="120" />
+  <img src="readme-assets/readme-logo.png" width="120" height="120" />
   <br />
   <br />
 
@@ -56,7 +56,20 @@ When the analysis is done, a detailed report opens. It gives the page an overall
 
 ## <a id="tech"></a> 🛠️ Tech
 
-`Python` · `Flask` · `Requests` · `BeautifulSoup` · `lxml` · `Jinja` · `Tailwind CSS` · `JavaScript` · `Font Awesome`
+### Frontend
+
+- `Tailwind CSS`: styling
+- `JavaScript`: analysis requests and the interactive report
+- `Font Awesome`: icons
+
+### Backend
+
+- `Python`: application language
+- `Flask`: web server and routing
+- `Jinja`: page templates
+- `Requests`: fetching the pages and files to analyze
+- `BeautifulSoup`: HTML parsing
+- `lxml`: fast HTML parser
 
 ## <a id="setup"></a> 🚀 Setup
 
@@ -107,13 +120,13 @@ Only `http://` and `https://` URLs are accepted. URLs that contain credentials s
 
 ## <a id="gallery"></a> 🖼️ Gallery
 
-<img src="static/img/md/20260301040527976.jpg" width="100%" />
+<img src="readme-assets/gallery/01.jpg" width="100%" />
 
-<img src="static/img/md/20260301040528101.jpg" width="100%" />
+<img src="readme-assets/gallery/02.jpg" width="100%" />
 
-<img src="static/img/md/20260301040527718.jpg" width="100%" />
+<img src="readme-assets/gallery/03.jpg" width="100%" />
 
-<img src="static/img/md/20260301040527847.jpg" width="100%" />
+<img src="readme-assets/gallery/04.jpg" width="100%" />
 
 ## <a id="license"></a> 📄 License
 
@@ -122,5 +135,5 @@ This project is licensed under the MIT License. See the [LICENSE](LICENSE) file 
 #
 
 <p align="center">
-  <sub>❤️ Developed by "Mustafa TAŞAL" (kintaro)</sub>
+  <sub>❤️ Mustafa TAŞAL (kintaro)</sub>
 </p>

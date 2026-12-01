@@ -9,7 +9,7 @@
   <br />
 
 <div align="center">
-  <img src="static/img/logo.png" width="120" height="120" />
+  <img src="readme-assets/readme-logo.png" width="120" height="120" />
   <br />
   <br />
 
@@ -56,7 +56,20 @@ Analiz tamamlandığında ayrıntılı bir rapor açılır. Rapor, sayfaya genel
 
 ## <a id="tech"></a> 🛠️ Teknolojiler
 
-`Python` · `Flask` · `Requests` · `BeautifulSoup` · `lxml` · `Jinja` · `Tailwind CSS` · `JavaScript` · `Font Awesome`
+### Frontend
+
+- `Tailwind CSS`: stil
+- `JavaScript`: analiz istekleri ve etkileşimli rapor
+- `Font Awesome`: simgeler
+
+### Backend
+
+- `Python`: uygulama dili
+- `Flask`: web sunucusu ve yönlendirme
+- `Jinja`: sayfa şablonları
+- `Requests`: analiz edilecek sayfaları ve dosyaları çekme
+- `BeautifulSoup`: HTML ayrıştırma
+- `lxml`: hızlı HTML ayrıştırıcı
 
 ## <a id="setup"></a> 🚀 Kurulum
 
@@ -107,13 +120,13 @@ Yalnızca `http://` ve `https://` adresleri kabul edilir. `kullanici@host` gibi 
 
 ## <a id="gallery"></a> 🖼️ Galeri
 
-<img src="static/img/md/20260301040527976.jpg" width="100%" />
+<img src="readme-assets/gallery/01.jpg" width="100%" />
 
-<img src="static/img/md/20260301040528101.jpg" width="100%" />
+<img src="readme-assets/gallery/02.jpg" width="100%" />
 
-<img src="static/img/md/20260301040527718.jpg" width="100%" />
+<img src="readme-assets/gallery/03.jpg" width="100%" />
 
-<img src="static/img/md/20260301040527847.jpg" width="100%" />
+<img src="readme-assets/gallery/04.jpg" width="100%" />
 
 ## <a id="license"></a> 📄 Lisans
 
@@ -122,5 +135,5 @@ Bu proje MIT Lisansı altında lisanslanmıştır. Detaylar için [LICENSE](LICE
 #
 
 <p align="center">
-  <sub>❤️ Developed by "Mustafa TAŞAL" (kintaro)</sub>
+  <sub>❤️ Mustafa TAŞAL (kintaro)</sub>
 </p>
